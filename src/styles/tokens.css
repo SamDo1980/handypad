@@ -11,12 +11,14 @@
   --text: #14202b;
   --muted: #5d6872;
   --line: #dce2e7;
-  /* One typography stack across the storefront. Segoe UI is the same primary font
-     already used by the order-summary labels and has full Vietnamese support. */
+  /* Text font: Inter, the Handyman brand body font (BrandGuidelines/handyman-brand-guideline-detailed.html),
+     loaded from Google Fonts in index.html with its Vietnamese subset; the guideline's fallbacks follow.
+     Headings (h1, h2 → --font-display) keep Segoe UI for now. */
   --font-ui: 'Segoe UI', Arial, sans-serif;
-  --font-body: var(--font-ui);
+  --font-text: 'Inter', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: var(--font-text);
   --font-display: var(--font-ui);
-  --font-mono: var(--font-ui);
+  --font-mono: var(--font-text);
   --text-xs: .75rem;
   --text-sm: .875rem;
   --text-base: 1rem;

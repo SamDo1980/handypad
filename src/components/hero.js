@@ -4,7 +4,8 @@ import { scrollToElement } from '../lib/scroll.js';
 import { linkToSpecs } from '../lib/specs.js';
 
 const GALLERY = ['single', 'double', 'pair', 'reflective', 'one-metre'];
-const STATS = [['3', 'sizes'], ['2', 'add-ons'], ['3M-grade', 'reflective strip'], ['15 min', 'quick response']];
+// [big value, label]. A null value makes a text-only item (a short statement instead of a figure).
+const STATS = [['3', 'sizes'], ['2', 'add-ons'], ['3M', 'grade reflective strip'], [null, 'Made to order']];
 const GALLERY_INTERVAL = 3500;
 
 function createGallery() {
@@ -73,12 +74,20 @@ export function createHero() {
   const stats = element('dl', 'hero-stats');
   stats.setAttribute('aria-label', t('Product features'));
   for (const [value, label] of STATS) {
-    const item = element('div', 'hero-stat');
-    item.append(element('dt', '', t(label)), element('dd', '', t(value)));
+    const item = element('div', value === null ? 'hero-stat hero-stat-note' : 'hero-stat');
+    if (value === null) {
+      // Statement item: the sentence is the visible text; the term is for screen readers.
+      item.append(element('dt', 'sr-only', t('Branding')), element('dd', '', t(label)));
+    } else {
+      item.append(element('dt', '', t(label)), element('dd', '', t(value)));
+    }
     stats.append(item);
   }
 
-  copy.append(eyebrow, title, intro, actions, stats);
+  // Headline + body text share a box as wide as the headline, so the text wraps at the headline's right edge.
+  const heading = element('div', 'hero-heading');
+  heading.append(title, intro);
+  copy.append(eyebrow, heading, actions, stats);
   inner.append(copy, createGallery());
   hero.append(inner);
   return hero;

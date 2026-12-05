@@ -5,7 +5,10 @@
 .eyebrow::before { content: ''; display: block; width: 28px; height: 2px; background: var(--accent); }
 .hero h1 { color: white; font-size: clamp(32px, 3.5vw, 47px); font-weight: 800; line-height: 1.12; letter-spacing: -1.4px; text-wrap: balance; }
 .hero-title-second { display: block; color: #b6c9d7; }
-.hero-intro { max-width: 560px; margin-top: var(--space-4); color: rgb(255 255 255 / 86%); font-size: var(--text-lg); line-height: 1.55; text-wrap: pretty; }
+/* The box is as wide as the headline's longest line; the body text does not count towards that width
+   (contain: inline-size), so it wraps freely but its right edge stops where the headline ends. */
+.hero-heading { width: fit-content; max-width: 100%; }
+.hero-intro { contain: inline-size; margin-top: var(--space-4); color: rgb(255 255 255 / 86%); font-size: var(--text-lg); line-height: 1.55; text-wrap: pretty; }
 
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
 .hero-action { min-height: 48px; border-radius: 6px; text-decoration: none; white-space: nowrap; }
@@ -19,6 +22,9 @@
 .hero-stat + .hero-stat { padding-left: var(--space-6); border-left: 1px solid rgb(255 255 255 / 20%); }
 .hero-stat dd { margin: 0; color: #fff; font-size: 27px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .hero-stat dt { color: #b6c9d7; font-size: var(--text-sm); }
+/* Statement item (no figure): two short lines of white text, sitting level with the figures. */
+.hero-stat-note { justify-content: center; }
+.hero-stat-note dd { max-width: 200px; font-size: var(--text-base); font-weight: 600; line-height: 1.35; font-variant-numeric: normal; text-wrap: balance; }
 
 /* Product showcase: stacked cut-outs crossfade in place. */
 .hero-gallery { position: relative; display: grid; aspect-ratio: 1; }
@@ -43,5 +49,8 @@
   .hero-gallery { display: none; } /* Product Range follows immediately; keep the phone hero short. */
   .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-6); }
   .hero-stat dd { font-size: 24px; }
+  /* The statement keeps body size and takes its own full-width row under the figures. */
+  .hero-stat.hero-stat-note { grid-column: 1 / -1; padding-left: 0; border-left: 0; }
+  .hero-stat-note dd { max-width: none; font-size: var(--text-base); }
 }
 @media (prefers-reduced-motion: reduce) { .hero-gallery-image { transition: none; } }

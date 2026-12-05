@@ -33,7 +33,10 @@ export function createPaymentModal(checkout) {
     const formError = element('p', 'payment-form-error'); formError.setAttribute('role', 'alert'); formError.hidden = true;
     const status = element('p', 'payment-modal-status'); status.setAttribute('role', 'status');
     const action = element('button', 'button button-primary modal-pay'); action.type = 'button';
-    const content = element('div', 'payment-modal-content'); dialog.append(content, formError, status, action);
+    // Shown once the payment is confirmed; emptying the cart also closes this modal (canPay turns false).
+    const newOrder = element('button', 'button button-primary modal-pay', t('Start a new order')); newOrder.type = 'button'; newOrder.hidden = true;
+    newOrder.addEventListener('click', () => checkout.startNewOrder());
+    const content = element('div', 'payment-modal-content'); dialog.append(content, formError, status, action, newOrder);
     let draw = () => {}, values = {}, touched = new Set(), fields = new Map();
     clear = () => { for (const field of fields.values()) field.input.value = ''; values = {}; fields.clear(); touched.clear(); };
     function validate(all = false) {
@@ -169,6 +172,8 @@ export function createPaymentModal(checkout) {
       action.textContent = t(current.busy ? 'Processing…' : method === 'zalopay' ? pending ? 'Reopen payment window' : 'Open payment window' : method === 'paypal' ? pending && !simulation ? 'Reopen payment window' : 'Continue to PayPal' : method === 'bank_transfer' ? 'View bank transfer details' : 'Pay');
       action.disabled = current.busy || p.status === 'confirmed' || (method !== 'zalopay' && !(method === 'paypal' && !simulation) && pending);
       for (const field of fields.values()) field.input.readOnly = current.busy || pending || p.status === 'confirmed';
+      if (p.status === 'confirmed') action.hidden = true;
+      newOrder.hidden = p.status !== 'confirmed';
       draw(current);
     };
     previousOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; dialog.showModal(); update(state);

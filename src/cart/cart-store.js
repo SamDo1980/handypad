@@ -70,6 +70,12 @@ export function createCartStore(catalogue, storage, language = 'en') {
       publish();
       return true;
     },
+    clear() {
+      if (!lines.size) return false;
+      lines.clear();
+      publish();
+      return true;
+    },
     subscribe(listener) {
       subscribers.add(listener);
       listener(snapshot());

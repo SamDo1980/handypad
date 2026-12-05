@@ -8,6 +8,7 @@ import { createListSelect } from './list-select.js';
 import { subdivisionsFor } from '../checkout/subdivisions.js';
 import { createPaymentModal } from './payment-modal.js';
 import { paymentErrorMessage } from '../checkout/card-validation.js';
+import { scrollToElement } from '../lib/scroll.js';
 
 export function createPaymentSummary(order, compact = false) {
   const list = element('dl', compact ? 'payment-summary summary-payment' : 'payment-summary');
@@ -206,7 +207,9 @@ export function createOrderCompletion(checkout) {
       for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', t('To be confirmed')]]) {
         const row = element('div'); row.append(element('dt', '', t(label)), element('dd', '', value)); details.append(row);
       }
-      confirmation.append(details, element('p', '', t('Shipping fee will be confirmed separately')));
+      const newOrder = element('button', 'button button-primary payment-new-order', t('Start a new order')); newOrder.type = 'button';
+      newOrder.addEventListener('click', () => { checkout.startNewOrder(); scrollToElement(document.getElementById('configure-order')); });
+      confirmation.append(details, element('p', '', t('Shipping fee will be confirmed separately')), newOrder);
     }
   }
   checkout.subscribe(render);

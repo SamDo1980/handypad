@@ -71,6 +71,7 @@
 .payment-confirmation { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #f0f6f2; }
 .payment-confirmation h3 { font-size: var(--text-lg); margin-bottom: 14px; }
 .payment-confirmation > p { margin-top: 14px; }
+.payment-new-order { margin-top: 14px; }
 .bank-qr { max-width: 220px; margin-top: 16px; }
 .transfer-reference { display: grid; gap: 8px; }
 @media (max-width: 767px) {
