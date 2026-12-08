@@ -13,9 +13,9 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
   if (!methodAvailability[fields.method]) fields.method = null;
   const listeners = new Set();
   let session = {}, revision = 0, busy = false, error = null;
-  let attemptKey = null;
   // FedEx quote for the current cart + destination. status: idle | loading | ready | unavailable | error.
   let quote = { key: null, status: 'idle', options: [], reason: null }, selectedService = null, quoteTimer = null;
+  let attemptKey = null;
   const shippingOption = () => (quote.status === 'ready' && quote.options.find(option => option.service === selectedService)) || null;
   const draft = () => buildOrderDraft(cart.getItems(), fields, currency, session, shippingOption());
   const fingerprint = () => JSON.stringify(buildOrderDraft(cart.getItems(), fields, currency));
@@ -24,6 +24,8 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     if (paymentMode === 'live' && attempt?.fingerprint === fingerprint() && typeof attempt.key === 'string') {
       attemptKey = attempt.key;
       if (typeof attempt.orderId === 'string') session.orderId = attempt.orderId;
+      // The order was priced with this FedEx service; pick it again so its total still matches.
+      if (typeof attempt.shippingService === 'string') selectedService = attempt.shippingService;
       if (typeof attempt.transactionId === 'string' && session.orderId) {
         session.transactionId = attempt.transactionId;
         // Stored status is never evidence of payment. Recheck with the service.
@@ -51,7 +53,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     try {
       storage?.setItem(DRAFT_KEY, JSON.stringify({ version: 1, ...fields }));
       if (paymentMode === 'live') {
-        if (attemptKey) storage?.setItem(ATTEMPT_KEY, JSON.stringify({ key: attemptKey, fingerprint: fingerprint(), orderId: session.orderId, transactionId: session.transactionId }));
+        if (attemptKey) storage?.setItem(ATTEMPT_KEY, JSON.stringify({ key: attemptKey, fingerprint: fingerprint(), orderId: session.orderId, transactionId: session.transactionId, shippingService: selectedService }));
         else storage?.removeItem(ATTEMPT_KEY);
       }
     } catch { /* Keep the session usable when browser storage is unavailable. */ }
@@ -83,7 +85,9 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
           : { key, status: 'unavailable', options: [], reason: result.reason ?? null };
       // Keep the customer's pick if it is still offered; otherwise start with the cheapest.
       if (quote.status === 'ready' && !quote.options.some(option => option.service === selectedService)) selectedService = quote.options[0].service;
-      invalidate();
+      // A quote only refreshes the fee shown. An order already created (being paid, or paid and
+      // waiting for "Start a new order") must survive it; cart / address edits still invalidate it.
+      if (session.orderId) publish(); else invalidate();
     }, 600);
   }
   // Live payments are confirmed by provider webhooks; poll quietly until the order is PAID.
@@ -127,6 +131,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
   }
   function accept(response) {
     validatePaymentResponse(response, draft(), session.transactionId);
+    error = null;
     const wasConfirmed = session.status === 'confirmed';
     session = { ...session, status: response.status, transactionId: response.transactionId,
       amountPaid: response.status === 'confirmed' ? response.amountPaid : null,
