@@ -41,7 +41,23 @@ separate site change `name`, the D1 `database_name` / `database_id` and `SITE_UR
 
 - New D1 database: run `schema.sql` in the D1 Console.
 - Existing `handypad` database: run `migrations/0003_payment_kit_currency.sql`
-  (if not done yet) and `migrations/0004_vat_invoice.sql`.
+  (if not done yet), `migrations/0004_vat_invoice.sql` and `migrations/0005_fedex_shipping.sql`.
 - Secrets (Pages project > Settings > Variables and Secrets): `PAYPAL_CLIENT_ID`,
   `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`,
   `ZALOPAY_KEY2`, `ODOO_API_KEY`.
+
+## FedEx shipping fee
+
+FedEx is used only to price shipping (no labels). `POST /api/shipping-quote` asks the FedEx
+Rate API for every service to the customer's address; the customer picks one at checkout.
+The company covers up to `SHIPPING.subsidyCap` (in `src/data/products.js`) per order and the
+customer pays the rest, which is added to the PayPal / ZaloPay amount. `create-order` asks
+FedEx again and refuses (409) if the fee no longer matches what the customer saw.
+
+- Secrets: `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `FEDEX_ACCOUNT_NUMBER`.
+- Vars in `wrangler.toml`: `FEDEX_ENV` (`sandbox` / `live`), `SHIPPING_FX_VND_PER_USD`.
+- In `src/data/products.js`: `SHIPPING.origin` (warehouse), `SHIPPING.subsidyCap` (VND / USD)
+  and each size's `package` (packed weight and carton size of one pad).
+- Without the 3 secrets, or when FedEx has no service for the address, checkout falls back
+  to "shipping fee to be confirmed" and charges the goods only.
+- Local testing: `FEDEX_API_BASE` in `.dev.vars` points the API at a mock server.

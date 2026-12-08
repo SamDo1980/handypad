@@ -15,12 +15,14 @@ export function createPaymentClient({ apiBase = null, fetcher = globalThis.fetch
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeout)
     });
+    if (response.status === 409) throw new PaymentClientError('shipping_changed');
     if (!response.ok) throw new PaymentClientError('service_error');
     return response.json();
   }
 
   return {
     configured: Boolean(apiBase),
+    quoteShipping: payload => request('/shipping-quote', payload),
     async createOrder(payload) {
       const result = await request('/create-order', payload);
       if (!result?.orderId) throw new PaymentClientError('invalid_response');

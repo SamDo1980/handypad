@@ -27,16 +27,30 @@ export function createPaymentService({ apiBase = null, methods = {} } = {}, fetc
   return {
     configured: client.configured,
     capabilities: Object.fromEntries(METHODS.map(method => [method, client.configured && methods[method] === true])),
-    
+
+    // FedEx quote for the cart and address: { available, options: [{ service, name, transitDays, fedexFee, subsidy, customerFee }] }.
+    async quoteShipping(draft) {
+      if (!client.configured) return { available: false, reason: 'not_configured' };
+      const { shipping } = draft;
+      return client.quoteShipping({
+        currency: draft.currency,
+        items: draft.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
+        shipping: { city: shipping.cityProvince, countryCode: shipping.countryCode, postalCode: shipping.postalCode },
+      });
+    },
+
     async createOrderDraft(draft) {
       const { customer, shipping, payment } = draft;
       const result = await client.createOrder({
         method: payment.method,
         customerName: customer.fullName, customerEmail: customer.email, customerPhone: customer.phone,
         company: customer.company || null, taxCode: customer.taxCode || null, vatInvoice: draft.vatInvoice === true,
-        shipping: { address: shipping.address, city: shipping.cityProvince, country: shipping.country, countryCode: shipping.countryCode },
+        shipping: { address: shipping.address, city: shipping.cityProvince, country: shipping.country, countryCode: shipping.countryCode, postalCode: shipping.postalCode },
+        shippingService: shipping.service, shippingFee: shipping.fee,
         items: draft.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
       });
+      // The server works the total out itself; it must be what the customer was shown.
+      if (Number(result.amount) !== draft.payment.amountDueNow || result.currency !== draft.currency) throw new PaymentClientError('shipping_changed');
       remember({ orderId: result.orderId, payUrl: result.payUrl, currency: draft.currency, amountDueNow: draft.payment.amountDueNow });
       return { orderId: result.orderId };
     },

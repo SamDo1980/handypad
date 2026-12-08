@@ -11,12 +11,24 @@ const itemImage = (size, finish) =>
 const PRICE_FACTOR = 0.9; // 10% off, from 2026-10-01
 const LIST_SIZES = [
   { id: 'single', code: 'SGL', label_en: 'Single', label_vi: 'Single', dimensions: '24 × 10 × 5 cm', base: { VND: 550000, USD: 21.15 },
-    addOns: { reflective: { VND: 50000, USD: 1.92 }, fireproof: { VND: 100000, USD: 3.85 } } },
+    addOns: { reflective: { VND: 50000, USD: 1.92 }, fireproof: { VND: 100000, USD: 3.85 } },
+    package: { weightKg: 0.3, lengthCm: 27, widthCm: 13, heightCm: 7 } }, // packed 300 g; TODO(confirm) carton size
   { id: 'double', code: 'DBL', label_en: 'Double', label_vi: 'Double', dimensions: '24 × 20 × 5 cm', base: { VND: 1050000, USD: 40.38 },
-    addOns: { reflective: { VND: 50000, USD: 2.00 }, fireproof: { VND: 250000, USD: 9.62 } } },
+    addOns: { reflective: { VND: 50000, USD: 2.00 }, fireproof: { VND: 250000, USD: 9.62 } },
+    package: { weightKg: 0.5, lengthCm: 27, widthCm: 23, heightCm: 7 } }, // packed ~500 g; TODO(confirm) weight + carton
   { id: 'one_metre', code: '1M', label_en: '1 Metre', label_vi: '1 Mét', dimensions: '100 × 24 × 5 cm', base: { VND: 4650000, USD: 179.00 },
-    addOns: { reflective: { VND: 425000, USD: 16.35 }, fireproof: { VND: 1250000, USD: 48.08 } } },
+    addOns: { reflective: { VND: 425000, USD: 16.35 }, fireproof: { VND: 1250000, USD: 48.08 } },
+    package: { weightKg: 0.7, lengthCm: 101, widthCm: 25, heightCm: 6 } }, // no carton: stretch-wrapped, 700 g; size ≈ pad + wrap
 ];
+
+// FedEx shipping (fee quoted by functions/_lib/shipping.js).
+// package (per size above): packed weight and carton size of ONE pad; each pad ships as one FedEx package.
+export const SHIPPING = Object.freeze({
+  // Warehouse the parcels leave from.
+  origin: { countryCode: 'VN', city: 'Ho Chi Minh', postalCode: '700000' }, // TODO(confirm)
+  // Most the company pays towards shipping per order; the customer pays what FedEx charges above it.
+  subsidyCap: { VND: 0, USD: 0 }, // TODO(confirm)
+});
 // VND to the whole đồng, USD to the cent. Integer maths (× percent ÷ 100) so a half rounds up
 // reliably: 3.85 → 346.5¢ → 3.47.
 const percent = Math.round(PRICE_FACTOR * 100);

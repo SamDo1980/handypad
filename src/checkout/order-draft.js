@@ -4,7 +4,9 @@ export const DRAFT_KEY = 'handypad.order-draft.v1';
 export const CUSTOMER_FIELDS = ['fullName', 'company', 'email', 'phone', 'taxCode'];
 // Company and tax code are needed only when the customer asks for a VAT invoice (optional checkbox).
 const INVOICE_FIELDS = ['company', 'taxCode'];
-export const SHIPPING_FIELDS = ['address', 'cityProvince', 'country', 'countryCode'];
+export const SHIPPING_FIELDS = ['address', 'cityProvince', 'postalCode', 'country', 'countryCode'];
+// Optional: FedEx asks for it only where the destination country uses postal codes.
+const OPTIONAL_SHIPPING_FIELDS = ['countryCode', 'postalCode'];
 // Orders are always paid in full (the deposit option was removed 2026-10-01). The payload keeps
 // `amountOption: 'full'` so the payment service receives the same order shape as before.
 export const AMOUNT_OPTION = 'full';
@@ -30,7 +32,7 @@ export function restoreDraft(storage) {
 
 export function validateContact(customer, shipping, wantsInvoice = false) {
   const errors = {};
-  for (const key of [...CUSTOMER_FIELDS.filter(key => wantsInvoice || !INVOICE_FIELDS.includes(key)), ...SHIPPING_FIELDS.filter(key => key !== 'countryCode')]) {
+  for (const key of [...CUSTOMER_FIELDS.filter(key => wantsInvoice || !INVOICE_FIELDS.includes(key)), ...SHIPPING_FIELDS.filter(key => !OPTIONAL_SHIPPING_FIELDS.includes(key))]) {
     if (!(customer[key] ?? shipping[key] ?? '').trim()) errors[key] = 'Required field';
   }
   if (wantsInvoice) {
@@ -48,13 +50,17 @@ export function validateContact(customer, shipping, wantsInvoice = false) {
   for (const [key, value] of [['fullName', customer.fullName], ['address', shipping.address], ['cityProvince', shipping.cityProvince]]) {
     if (value?.trim() && !/[\p{L}\p{N}]/u.test(value)) errors[key] = 'Enter a valid value';
   }
+  const postalCode = shipping.postalCode?.trim() ?? '';
+  if (postalCode && !/^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(postalCode)) errors.postalCode = 'Enter a valid postal code';
   if (!countryByCode(shipping.countryCode) || countryByCode(shipping.countryCode)?.name !== shipping.country) errors.country = 'Select a country from the list';
   const provinces = subdivisionsFor(shipping.countryCode);
   if (!errors.cityProvince && provinces.length && !provinces.some(option => option.name === shipping.cityProvince)) errors.cityProvince = 'Select a city / province from the list';
   return errors;
 }
 
-export function buildOrderDraft(items, fields, currency, session = {}) {
+// shippingOption: the FedEx option the customer picked ({ service, name, fedexFee, subsidy, customerFee }),
+// or null while the fee cannot be quoted (it is then confirmed with the customer after the order).
+export function buildOrderDraft(items, fields, currency, session = {}, shippingOption = null) {
   const factor = currency === 'VND' ? 1 : 100;
   const orderItems = items.map(item => ({
     sku: item.id, displayName: item.display_name, size: item.dimensions,
@@ -62,15 +68,20 @@ export function buildOrderDraft(items, fields, currency, session = {}) {
     unitPrice: item.prices[currency], lineSubtotal: Math.round(item.prices[currency] * factor) * item.quantity / factor,
   }));
   const merchandiseSubtotal = orderItems.reduce((sum, item) => sum + Math.round(item.lineSubtotal * factor), 0) / factor;
+  const shippingFee = shippingOption ? shippingOption.customerFee : 0;
+  const amountDueNow = (Math.round(merchandiseSubtotal * factor) + Math.round(shippingFee * factor)) / factor;
   return {
     orderId: session.orderId ?? null, currency, items: orderItems,
     // The tax code is sent only with an invoice request (it stays in the form if the box is unticked).
     customer: { ...cleanFields(fields.customer, CUSTOMER_FIELDS), ...(fields.wantsInvoice ? {} : { taxCode: '' }) },
-    shipping: { ...cleanFields(fields.shipping, SHIPPING_FIELDS), feeStatus: 'to_be_confirmed' },
+    shipping: { ...cleanFields(fields.shipping, SHIPPING_FIELDS), ...(shippingOption
+      ? { feeStatus: 'quoted', service: shippingOption.service, serviceName: shippingOption.name, fee: shippingOption.customerFee,
+        fedexFee: shippingOption.fedexFee, subsidy: shippingOption.subsidy }
+      : { feeStatus: 'to_be_confirmed', service: null, serviceName: null, fee: null, fedexFee: null, subsidy: null }) },
     vatInvoice: fields.wantsInvoice === true,
     merchandiseSubtotal,
     payment: {
-      amountOption: AMOUNT_OPTION, amountDueNow: merchandiseSubtotal,
+      amountOption: AMOUNT_OPTION, amountDueNow,
       method: fields.method, status: session.status ?? 'idle',
       transactionId: session.transactionId ?? null, amountPaid: session.amountPaid ?? null,
     },

@@ -12,9 +12,14 @@ import { scrollToElement } from '../lib/scroll.js';
 
 export function createPaymentSummary(order, compact = false) {
   const list = element('dl', compact ? 'payment-summary summary-payment' : 'payment-summary');
+  const { shipping } = order, quoted = shipping.feeStatus === 'quoted';
   const rows = [
     ['Merchandise subtotal', formatPrice(order.merchandiseSubtotal, order.currency)],
-    ['Shipping fee', t('To be confirmed')],
+    ...(quoted && shipping.subsidy > 0 ? [
+      ['FedEx shipping fee', formatPrice(shipping.fedexFee, order.currency)],
+      ['Shipping support', `−${formatPrice(shipping.subsidy, order.currency)}`],
+    ] : []),
+    ['Shipping fee', quoted ? formatPrice(shipping.fee, order.currency) : t('To be confirmed')],
   ];
   for (const [label, value] of rows) {
     const row = element('div'); row.append(element('dt', '', t(label)), element('dd', label === 'Shipping fee' ? 'shipping-status' : '', value)); list.append(row);
@@ -53,12 +58,14 @@ export function createOrderCompletion(checkout) {
     ['customer', 'email', 'Email', 'email', 'email'], ['customer', 'phone', 'Phone / WhatsApp', 'tel', 'tel'],
     // Country comes first so City / Province can offer that country's list.
     ['shipping', 'country', 'Country', 'country-name', 'text'], ['shipping', 'cityProvince', 'City / Province', 'address-level1', 'text'],
+    ['shipping', 'postalCode', 'Postal code', 'postal-code', 'text'],
     ['shipping', 'address', 'Shipping Address', 'street-address', 'text'],
     // Shown (and required, with Company) only when the VAT invoice box below the address is ticked.
     ['customer', 'taxCode', 'Tax code', 'off', 'text'],
   ]) {
     const field = element('div', `shipping-field${key === 'address' ? ' shipping-field-wide' : ''}`);
-    const caption = element('label', '', t(label) + (invoiceOnly.includes(key) ? '' : ' *'));
+    const optional = invoiceOnly.includes(key) || key === 'postalCode';
+    const caption = element('label', '', t(label) + (optional ? '' : ' *'));
     const blur = () => { touched.add(key); render(checkout.getState()); };
     const picker = key === 'country'
       ? createCountrySelect({ onInput: value => checkout.setField(group, key, value), onSelect: code => checkout.selectCountry(code), onBlur: blur })
@@ -68,7 +75,7 @@ export function createOrderCompletion(checkout) {
           onInput: value => checkout.setField(group, key, value), onSelect: (code, name) => checkout.setField(group, key, name), onBlur: blur })
         : null;
     const input = picker?.input ?? element('input'); input.id = `shipping-${key}`; input.name = key; input.type = type;
-    input.autocomplete = autocomplete; input.required = !invoiceOnly.includes(key); input.maxLength = key === 'taxCode' ? 24 : 500;
+    input.autocomplete = autocomplete; input.required = !optional; input.maxLength = key === 'taxCode' ? 24 : key === 'postalCode' ? 10 : 500;
     caption.htmlFor = input.id;
     const error = element('span', 'field-error'); error.id = `${input.id}-error`;
     input.setAttribute('aria-describedby', error.id);
@@ -81,6 +88,46 @@ export function createOrderCompletion(checkout) {
     form.append(field); inputs.set(key, { group, input, error, field, caption, label });
   }
   shipping.content.append(form);
+
+  // FedEx shipping options: quoted once country, city / province (and postal code) are filled in.
+  const carrier = element('fieldset', 'payment-choice-group shipping-options');
+  const carrierLegend = element('legend'); carrierLegend.append(element('span', 'payment-group-title', t('Shipping method (FedEx)')));
+  const carrierStatus = element('p', 'shipping-quote-status'); carrierStatus.setAttribute('role', 'status'); carrierStatus.setAttribute('aria-live', 'polite');
+  const carrierRetry = element('button', 'button shipping-quote-retry', t('Try again')); carrierRetry.type = 'button';
+  carrierRetry.addEventListener('click', () => checkout.retryShippingQuote());
+  const carrierList = element('div', 'payment-choices');
+  carrier.append(carrierLegend, carrierStatus, carrierList, carrierRetry);
+  shipping.content.append(carrier);
+  let carrierRendered = null;
+  function renderCarrier(state) {
+    const { shippingQuote: q, order } = state;
+    const messages = {
+      idle: 'Enter country and city / province to see FedEx shipping options',
+      loading: 'Getting FedEx shipping rates…',
+      error: "We couldn't get shipping rates. Please try again.",
+    };
+    const unavailable = q.reason === 'postal_code' ? 'Enter a valid postal code to get FedEx shipping rates' : 'Shipping fee will be confirmed separately';
+    carrierStatus.textContent = q.status === 'ready' ? '' : t(q.status === 'unavailable' ? unavailable : messages[q.status] ?? '');
+    carrierStatus.hidden = q.status === 'ready';
+    carrierRetry.hidden = q.status !== 'error';
+    carrier.hidden = state.paymentMode === 'simulation';
+    const key = JSON.stringify([q.status, q.options, q.selected]);
+    if (key === carrierRendered) return;
+    carrierRendered = key;
+    carrierList.replaceChildren(...(q.status === 'ready' ? q.options : []).map(option => {
+      const button = element('button', 'payment-choice shipping-choice'); button.type = 'button'; button.dataset.value = option.service;
+      button.setAttribute('aria-pressed', String(option.service === q.selected));
+      const radio = element('span', 'payment-method-indicator'); radio.setAttribute('aria-hidden', 'true');
+      const copy = element('span', 'payment-choice-copy');
+      const detail = [option.transitDays ? `${option.transitDays} ${t(option.transitDays === 1 ? 'business day' : 'business days')}` : '',
+        option.subsidy > 0 ? `${t('FedEx fee')} ${formatPrice(option.fedexFee, order.currency)} · ${t('we cover')} ${formatPrice(option.subsidy, order.currency)}` : ''].filter(Boolean).join(' · ');
+      copy.append(element('strong', 'payment-choice-title', option.name), element('span', 'shipping-choice-detail', detail));
+      const price = element('strong', 'shipping-choice-price', option.customerFee > 0 ? formatPrice(option.customerFee, order.currency) : t('Free'));
+      button.append(radio, copy, price);
+      button.addEventListener('click', () => checkout.selectShipping(option.service));
+      return button;
+    }));
+  }
   invoiceBox.addEventListener('change', () => {
     // Ticking with an empty Company shows straight away what is now missing.
     if (invoiceBox.checked && !checkout.getState().order.customer.company.trim()) touched.add('company');
@@ -150,6 +197,7 @@ export function createOrderCompletion(checkout) {
     shipping.placeholder.textContent = t('Add an item to your order first');
     payment.placeholder.textContent = t(state.shippingUnlocked ? 'Complete Contact & Shipping first' : 'Add an item to your order first');
     setState(shipping, state.shippingUnlocked, state.paymentUnlocked);
+    renderCarrier(state);
     setState(payment, state.paymentUnlocked, p.status === 'confirmed');
     for (const [key, { group, input, error }] of inputs) {
       if (input.value !== order[group][key]) input.value = order[group][key];
@@ -204,12 +252,12 @@ export function createOrderCompletion(checkout) {
       confirmation.append(element('h3', '', t('Payment received')));
       const details = element('dl', 'payment-summary');
       const methodLabel = methods.get(p.method).getAttribute('aria-label') || methods.get(p.method).querySelector('.payment-choice-title').textContent;
-      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', t('To be confirmed')]]) {
+      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', order.shipping.feeStatus === 'quoted' ? `${formatPrice(order.shipping.fee, order.currency)} (FedEx ${order.shipping.serviceName})` : t('To be confirmed')]]) {
         const row = element('div'); row.append(element('dt', '', t(label)), element('dd', '', value)); details.append(row);
       }
       const newOrder = element('button', 'button button-primary payment-new-order', t('Start a new order')); newOrder.type = 'button';
       newOrder.addEventListener('click', () => { checkout.startNewOrder(); scrollToElement(document.getElementById('configure-order')); });
-      confirmation.append(details, element('p', '', t('Shipping fee will be confirmed separately')), newOrder);
+      confirmation.append(details, ...(order.shipping.feeStatus === 'quoted' ? [] : [element('p', '', t('Shipping fee will be confirmed separately'))]), newOrder);
     }
   }
   checkout.subscribe(render);

@@ -14,7 +14,10 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
   const listeners = new Set();
   let session = {}, revision = 0, busy = false, error = null;
   let attemptKey = null;
-  const draft = () => buildOrderDraft(cart.getItems(), fields, currency, session);
+  // FedEx quote for the current cart + destination. status: idle | loading | ready | unavailable | error.
+  let quote = { key: null, status: 'idle', options: [], reason: null }, selectedService = null, quoteTimer = null;
+  const shippingOption = () => (quote.status === 'ready' && quote.options.find(option => option.service === selectedService)) || null;
+  const draft = () => buildOrderDraft(cart.getItems(), fields, currency, session, shippingOption());
   const fingerprint = () => JSON.stringify(buildOrderDraft(cart.getItems(), fields, currency));
   try {
     const attempt = JSON.parse(storage?.getItem(ATTEMPT_KEY));
@@ -33,8 +36,14 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     const order = draft();
     const errors = validateContact(order.customer, order.shipping, order.vatInvoice);
     const shippingUnlocked = order.items.length > 0;
-    const paymentUnlocked = shippingUnlocked && Object.keys(errors).length === 0;
-    return { order, errors, shippingUnlocked, paymentUnlocked, busy, error, paymentMode, simulationStatus, configured: service.configured, methodAvailability,
+    const contactComplete = shippingUnlocked && Object.keys(errors).length === 0;
+    // Payment waits for the fee: a FedEx option must be picked, unless FedEx cannot quote this
+    // address (fee then confirmed separately). A failed request or a postal-code problem blocks it.
+    const shippingReady = quote.status === 'ready' ? Boolean(shippingOption())
+      : quote.status === 'unavailable' ? quote.reason !== 'postal_code' : paymentMode === 'simulation';
+    const paymentUnlocked = contactComplete && shippingReady;
+    return { order, errors, shippingUnlocked, contactComplete, paymentUnlocked, busy, error, paymentMode, simulationStatus, configured: service.configured, methodAvailability,
+      shippingQuote: { status: quote.status, options: quote.options, reason: quote.reason, selected: selectedService },
       canPay: paymentUnlocked && methodAvailability[fields.method] === true,
       checkoutURL: session.checkoutURL ?? null, bank: session.bank ?? null };
   }
@@ -48,6 +57,34 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     } catch { /* Keep the session usable when browser storage is unavailable. */ }
     listeners.forEach(listener => listener(snapshot()));
     schedulePoll();
+    scheduleQuote();
+  }
+  // Ask for a new FedEx quote whenever the cart or the destination changes (debounced while typing).
+  function quoteKey() {
+    const order = buildOrderDraft(cart.getItems(), fields, currency);
+    const errors = validateContact(order.customer, order.shipping, order.vatInvoice);
+    if (!order.items.length || errors.country || errors.cityProvince || errors.postalCode) return null;
+    const { countryCode, cityProvince, postalCode } = order.shipping;
+    return JSON.stringify([currency, order.items.map(item => [item.sku, item.quantity]), countryCode, cityProvince.trim(), postalCode.trim().toUpperCase()]);
+  }
+  function scheduleQuote(force = false) {
+    if (paymentMode === 'simulation' || typeof service.quoteShipping !== 'function') return;
+    const key = quoteKey();
+    if (!force && key === quote.key) return;
+    clearTimeout(quoteTimer);
+    quote = { key, status: key ? 'loading' : 'idle', options: [], reason: null };
+    if (!key) return;
+    quoteTimer = setTimeout(async () => {
+      let result;
+      try { result = await service.quoteShipping(draft()); } catch { result = null; }
+      if (quote.key !== key) return; // superseded by a newer cart / address
+      quote = !result ? { key, status: 'error', options: [], reason: null }
+        : result.available && Array.isArray(result.options) && result.options.length ? { key, status: 'ready', options: result.options, reason: null }
+          : { key, status: 'unavailable', options: [], reason: result.reason ?? null };
+      // Keep the customer's pick if it is still offered; otherwise start with the cheapest.
+      if (quote.status === 'ready' && !quote.options.some(option => option.service === selectedService)) selectedService = quote.options[0].service;
+      invalidate();
+    }, 600);
   }
   // Live payments are confirmed by provider webhooks; poll quietly until the order is PAID.
   let pollTimer = null;
@@ -81,6 +118,8 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
         error = failure instanceof PaymentServiceError ? failure.code : 'service_error';
         // The order behind a restored attempt is no longer known in this browser; start a fresh one.
         if (error === 'order_expired') { session = {}; attemptKey = null; }
+        // FedEx gave a different fee at payment time: drop the order and show the fresh quote.
+        if (error === 'shipping_changed') { session = {}; attemptKey = null; scheduleQuote(true); }
         // A network error is not proof that the provider failed a transaction.
         session.status = session.transactionId ? 'pending' : 'idle';
       }
@@ -96,6 +135,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     if (response.status === 'confirmed' && !wasConfirmed) emit('payment-confirmed');
   }
   schedulePoll();
+  scheduleQuote();
   return {
     getState: snapshot,
     subscribe(listener) { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener); },
@@ -115,6 +155,10 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     },
     // Optional VAT invoice: when on, Company and Tax code become required (see validateContact).
     setInvoice(value) { if (fields.wantsInvoice !== Boolean(value)) { fields.wantsInvoice = Boolean(value); invalidate(); } },
+    selectShipping(value) {
+      if (quote.status === 'ready' && quote.options.some(option => option.service === value) && selectedService !== value) { selectedService = value; invalidate(); }
+    },
+    retryShippingQuote() { scheduleQuote(true); publish(); },
     selectMethod(value) { if (PAYMENT_METHODS.includes(value) && methodAvailability[value] && fields.method !== value) { fields.method = value; invalidate(); } },
     startPayment() {
       if (!snapshot().canPay || busy || (session.transactionId && session.status !== 'failed')) return Promise.resolve();

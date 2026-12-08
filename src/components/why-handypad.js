@@ -36,7 +36,7 @@ const STORY = [
   ] },
 ];
 const DRAG_THRESHOLD = 6;
-const AUTOPLAY_MS = 3000; // time each set stays before the next one slides in
+const AUTOPLAY_MS = 5000; // time each set stays before the next one slides in
 const GLIDE_MS = 1400;
 const GLIDE_DELAY_MS = 250; // pause between the sentence lighting up and the set starting to slide
 const easeInOut = p => (1 - Math.cos(Math.PI * p)) / 2; // ease-in-out sine: soft start and stop, no rush in the middle
@@ -170,9 +170,9 @@ export function createWhyHandypad() {
     schedule();
   }
 
-  // Autoplay: every 3 s the next set slides in and the next sentence lights up, looping forever.
+  // Autoplay: every 5 s the next set slides in and the next sentence lights up, looping forever.
   // It waits while the pointer is on the photos (so slogans can be read), while the section is
-  // off screen or the tab hidden; any manual move restarts the 3 s.
+  // off screen or the tab hidden; any manual move restarts the 5 s.
   let autoTimer = 0, onPhotos = false, inView = false;
   const playing = () => inView && !onPhotos && !drag?.moved && !document.hidden;
   function schedule() {

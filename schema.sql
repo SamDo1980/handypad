@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_address TEXT,
   shipping_city TEXT,
   shipping_country TEXT,
+  shipping_postal_code TEXT,
+  shipping_service TEXT,             -- FedEx serviceType chosen at checkout (NULL: fee to be confirmed)
+  shipping_currency TEXT,
+  shipping_fee_fedex REAL,           -- FedEx rate for the order
+  shipping_subsidy REAL,             -- part the company pays (capped per order)
+  shipping_fee_customer REAL,        -- part the customer paid, included in `amount`
   items_json TEXT,
   status TEXT NOT NULL DEFAULT 'PENDING',
   customer_name TEXT,
