@@ -3,6 +3,11 @@ export const corporate = Object.freeze({
   company: 'DLV Corporation',
   legal_vi: 'CÔNG TY CP ĐẦU TƯ THƯƠNG MẠI DỊCH VỤ VÀ TƯ VẤN ĐỖ LÊ VŨ',
   legal_en: 'DLV CORPORATION',
+  // Company name as shown in the footer's company block (VI page: full legal name in sentence case).
+  footer_name_vi: 'Công ty Cổ phần Đầu tư Thương mại Dịch vụ và Tư vấn Đỗ Lê Vũ',
+  footer_name_en: 'DLV Corporation',
+  // Ministry of Industry and Trade registration record — the footer badge must link here.
+  moit_href: 'https://online.gov.vn/Home/WebDetails/143205',
   tax_code: '0307940363',
   address: '29 Nguyen Van Quy Street, Tan Thuan Ward, Ho Chi Minh City, Vietnam',
   phone: '(+84) 347 099 905', phone_href: 'tel:+84347099905',

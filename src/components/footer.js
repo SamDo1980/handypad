@@ -1,10 +1,10 @@
 import { element } from '../lib/dom.js';
-import { t } from '../lib/locale.js';
+import { language, t } from '../lib/locale.js';
 import { corporate } from '../data/corporate.js';
 
-// Same footer as the specs catalogue (handypad-catalogue/catalogue.html), without its tagline:
-// one navy ocean band with a single row of contact links. The filled icons are the
-// catalogue's own; Zalo uses its app icon.
+// Footer: one navy ocean band — company name and tax code on the left, a CONTACT heading over the
+// five contact links (two columns) on the right. The filled icons are the specs catalogue's own;
+// Zalo uses its app icon.
 const ICONS = {
   mail: '<path fill="currentColor" d="M3.5 4.5h17A1.5 1.5 0 0 1 22 6v12a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18V6a1.5 1.5 0 0 1 1.5-1.5zm.8 2.2v.4l7.7 5.4 7.7-5.4v-.4zm15.4 2.8-7.1 5a1 1 0 0 1-1.2 0l-7.1-5v7.8h15.4z"/>',
   globe: '<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.2"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M2.8 12h18.4M4.5 7h15M4.5 17h15"/></g>',
@@ -35,25 +35,44 @@ function contactLink(label, href, iconName) {
 
 export function createFooter() {
   const footer = element('footer', 'site-footer');
+  const band = element('div', 'footer-band');
+  const inner = element('div', 'container footer-inner');
 
-  const band = element('nav', 'footer-band');
-  band.id = 'contact';
-  band.setAttribute('aria-label', t('Contact'));
-  const links = element('div', 'container footer-links');
-  // "Contact:" leads the row of links on wide screens; the nav's aria-label already says it.
-  const heading = element('span', 'footer-title', `${t('Contact')}:`);
-  heading.setAttribute('aria-hidden', 'true');
+  // Left: company block — name and tax code.
+  const company = element('div', 'footer-company');
+  company.append(
+    element('p', 'footer-company-name', language === 'vi' ? corporate.footer_name_vi : corporate.footer_name_en),
+    element('p', 'footer-company-tax', `${t('Tax code')}: ${corporate.tax_code}`),
+  );
+  // "Đã đăng ký Bộ Công Thương" badge, linking to the official registration record.
+  const badge = element('a', 'footer-badge');
+  badge.href = corporate.moit_href; badge.target = '_blank'; badge.rel = 'noopener';
+  const badgeImage = element('img');
+  badgeImage.src = './assets/badges/bct-registered.png';
+  badgeImage.alt = t('Registered with the Ministry of Industry and Trade');
+  badgeImage.width = 690; badgeImage.height = 260; badgeImage.loading = 'lazy'; badgeImage.decoding = 'async';
+  badge.append(badgeImage);
+  company.append(badge);
+
+  // Right: CONTACT heading over the five links in two columns.
+  const contact = element('nav', 'footer-contact');
+  contact.id = 'contact';
+  contact.setAttribute('aria-labelledby', 'footer-contact-title');
+  const heading = element('h2', 'footer-title', t('Contact'));
+  heading.id = 'footer-contact-title';
+  const links = element('div', 'footer-links');
   const digits = corporate.phone_href.replace(/\D/g, '');
   links.append(
-    heading,
     contactLink(corporate.email, `mailto:${corporate.email}`, 'mail'),
     contactLink(corporate.website, corporate.website_href, 'globe'),
     contactLink('Facebook', corporate.facebook_href, 'facebook'),
     contactLink('WhatsApp', `https://wa.me/${digits}`, 'whatsapp'),
     contactLink(corporate.zalo_label, corporate.zalo_href, 'zalo'),
   );
-  band.append(links);
+  contact.append(heading, links);
 
+  inner.append(company, contact);
+  band.append(inner);
   footer.append(band);
   return footer;
 }

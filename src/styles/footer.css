@@ -1,14 +1,26 @@
-/* Footer — same as the specs catalogue footer (without its tagline): one navy ocean
-   band (red top line) with a single row of contact links. The band's background image is set in
-   marine-theme.css (.footer-band). */
+/* Footer — one navy ocean band (red top line): company name + tax code on the left, a CONTACT
+   heading over the five contact links in two columns on the right. The band's background image
+   is set in marine-theme.css (.footer-band). */
 .site-footer { padding: 0; }
 
-
 .footer-band { border-top: 3px solid var(--hyperion-red, #e63720); color: #fff; }
-/* Right-aligned: the links sit together at the right edge of the page's .container (same edge as the content above). */
-.footer-links { display: flex; justify-content: flex-end; align-items: center; gap: 12px 40px; padding-block: 36px; }
-/* "Contact:" label directly before the first link, part of the right-aligned group. */
-.footer-title { margin-right: -16px; color: #ff8a73; font-size: 18px; line-height: 1.4; font-weight: 700; white-space: nowrap; }
+/* Aligns with the page's .container, so both blocks line up with the content above. */
+.footer-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px 48px; padding-block: 32px; }
+
+/* Company block */
+.footer-company { min-width: 0; }
+.footer-company-name { margin: 0; color: #fff; font-size: 20px; line-height: 1.4; font-weight: 700; }
+.footer-company-tax { margin: 6px 0 0; color: rgb(255 255 255 / 70%); font-size: 16px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+
+/* Ministry of Industry and Trade registration badge, under the tax code. */
+.footer-badge { display: inline-block; margin-top: 16px; border-radius: 4px; }
+.footer-badge img { display: block; width: auto; height: 48px; }
+.footer-badge:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+/* Contact block */
+.footer-contact { flex: none; }
+.footer-title { margin: 0 0 16px; color: #ff8a73; font-size: 14px; line-height: 1.2; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.footer-links { display: grid; grid-template-columns: repeat(2, max-content); gap: 18px 48px; }
 
 a.footer-link {
   display: inline-flex; align-items: center; gap: 8px; min-height: 0; padding: 0;
@@ -20,12 +32,30 @@ a.footer-link:focus-visible { outline: 2px solid #fff; outline-offset: 4px; bord
 .footer-link-icon svg { width: 100%; height: 100%; }
 img.footer-link-icon { border-radius: 5px; }
 
-/* Tablets: still right-aligned, closer together so all five stay on one row. Phones: centred wrapped rows. */
-@media (max-width: 1023px) {
-  .footer-links { flex-wrap: wrap; column-gap: 20px; }
-  .footer-title { display: none; } /* no spare room beside the links below 1024px */
+/* Laptop (1024–1279): still side by side — the company block takes the remaining width and the long
+   Vietnamese name wraps onto two lines rather than pushing the contact group underneath. */
+.footer-company { flex: 1 1 0; }
+
+/* Tablet (768–1023): stacked, but each block uses the full width — badge to the right of the
+   company name, the five links spread over three columns. */
+@media (max-width: 1023.98px) {
+  .footer-inner { flex-direction: column; align-items: stretch; gap: 20px; }
+  .footer-company { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 32px; align-items: center; }
+  .footer-company-name, .footer-company-tax { grid-column: 1; }
+  .footer-badge { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .footer-contact { padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 14%); }
+  .footer-links { grid-template-columns: repeat(3, max-content); justify-content: space-between; }
 }
-@media (max-width: 767px) {
-  .footer-links { justify-content: center; gap: 16px 24px; padding-block: 32px; }
+/* Phone (< 768): badge back under the tax code; links in two columns. */
+@media (max-width: 767.98px) {
+  .footer-inner { gap: 18px; padding-block: 24px; }
+  .footer-company { display: block; }
+  .footer-badge { margin-top: 14px; }
+  .footer-company-name { font-size: 18px; }
+  .footer-contact { padding-top: 14px; }
+  .footer-links { grid-template-columns: repeat(2, max-content); justify-content: start; gap: 14px 24px; }
   a.footer-link { min-height: 32px; } /* comfortable tap target */
+}
+@media (max-width: 429.98px) {
+  .footer-links { grid-template-columns: 1fr; } /* one link per row on narrow phones */
 }
