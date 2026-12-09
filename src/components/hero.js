@@ -13,12 +13,12 @@ function createGallery() {
   gallery.setAttribute('aria-label', t('HANDYPAD product showcase'));
   const images = GALLERY.map((name, index) => {
     const img = element('img', 'hero-gallery-image');
-    img.src = `./src/assets/products/handypad/hero-gallery/${name}.png`;
+    img.src = `./src/assets/products/handypad/hero-gallery/${name}.webp`;
     img.alt = '';
     img.width = 640;
     img.height = name === 'pair' ? 514 : 640;
     img.decoding = 'async';
-    img.loading = index ? 'lazy' : 'eager';
+    img.loading = index || !matchMedia('(min-width: 768px)').matches ? 'lazy' : 'eager'; // the gallery is hidden on phones, so lazy images there are never fetched
     img.classList.toggle('is-active', index === 0);
     gallery.append(img);
     return img;
