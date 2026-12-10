@@ -16,7 +16,9 @@ export const handlePaymentSuccess = runAfterPaid([
       origin: `Website HANDYPAD ${order.id}`,
       note: [
         order.vat_invoice ? `Yêu cầu xuất hoá đơn VAT — Công ty: ${order.company_name || ""} — MST: ${order.tax_code || ""}` : "",
-        order.shipping_service
+        order.shipping_service === "DOMESTIC_FLAT"
+          ? `Giao trong Việt Nam, phí cố định: khách đã trả ${order.shipping_fee_customer} ${order.shipping_currency}`
+          : order.shipping_service
           ? `Vận chuyển FedEx ${order.shipping_service}: phí ${order.shipping_fee_fedex} ${order.shipping_currency}, công ty hỗ trợ ${order.shipping_subsidy}, khách đã trả ${order.shipping_fee_customer}`
           : "Phí vận chuyển: chưa báo giá, cần xác nhận với khách",
       ].filter(Boolean).join("\n"),

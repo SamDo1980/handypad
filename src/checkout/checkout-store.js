@@ -16,7 +16,9 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
   // FedEx quote for the current cart + destination. status: idle | loading | ready | unavailable | error.
   let quote = { key: null, status: 'idle', options: [], reason: null }, selectedService = null, quoteTimer = null;
   let attemptKey = null;
-  const shippingOption = () => (quote.status === 'ready' && quote.options.find(option => option.service === selectedService)) || null;
+  const quotedOption = () => (quote.status === 'ready' && quote.options.find(option => option.service === selectedService)) || null;
+  // An order already created keeps the fee it was priced with, whatever FedEx answers later.
+  const shippingOption = () => (session.orderId && session.shippingOption) || quotedOption();
   const draft = () => buildOrderDraft(cart.getItems(), fields, currency, session, shippingOption());
   const fingerprint = () => JSON.stringify(buildOrderDraft(cart.getItems(), fields, currency));
   try {
@@ -24,8 +26,10 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     if (paymentMode === 'live' && attempt?.fingerprint === fingerprint() && typeof attempt.key === 'string') {
       attemptKey = attempt.key;
       if (typeof attempt.orderId === 'string') session.orderId = attempt.orderId;
-      // The order was priced with this FedEx service; pick it again so its total still matches.
-      if (typeof attempt.shippingService === 'string') selectedService = attempt.shippingService;
+      const paid = attempt.shippingOption;
+      if (session.orderId && typeof paid?.service === 'string' && Number.isFinite(paid.customerFee)) { session.shippingOption = paid; selectedService = paid.service; }
+      // Attempts saved before the fee was stored with them.
+      else if (typeof attempt.shippingService === 'string') selectedService = attempt.shippingService;
       if (typeof attempt.transactionId === 'string' && session.orderId) {
         session.transactionId = attempt.transactionId;
         // Stored status is never evidence of payment. Recheck with the service.
@@ -39,10 +43,9 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     const errors = validateContact(order.customer, order.shipping, order.vatInvoice);
     const shippingUnlocked = order.items.length > 0;
     const contactComplete = shippingUnlocked && Object.keys(errors).length === 0;
-    // Payment waits for the fee: a FedEx option must be picked, unless FedEx cannot quote this
-    // address (fee then confirmed separately). A failed request or a postal-code problem blocks it.
-    const shippingReady = quote.status === 'ready' ? Boolean(shippingOption())
-      : quote.status === 'unavailable' ? quote.reason !== 'postal_code' : paymentMode === 'simulation';
+    // No shipping fee, no payment: the step opens only once a FedEx option is picked. An order
+    // already created stays open, so its confirmation shows even if FedEx fails after a reload.
+    const shippingReady = paymentMode === 'simulation' || Boolean(session.orderId) || Boolean(quotedOption());
     const paymentUnlocked = contactComplete && shippingReady;
     return { order, errors, shippingUnlocked, contactComplete, paymentUnlocked, busy, error, paymentMode, simulationStatus, configured: service.configured, methodAvailability,
       shippingQuote: { status: quote.status, options: quote.options, reason: quote.reason, selected: selectedService },
@@ -53,7 +56,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     try {
       storage?.setItem(DRAFT_KEY, JSON.stringify({ version: 1, ...fields }));
       if (paymentMode === 'live') {
-        if (attemptKey) storage?.setItem(ATTEMPT_KEY, JSON.stringify({ key: attemptKey, fingerprint: fingerprint(), orderId: session.orderId, transactionId: session.transactionId, shippingService: selectedService }));
+        if (attemptKey) storage?.setItem(ATTEMPT_KEY, JSON.stringify({ key: attemptKey, fingerprint: fingerprint(), orderId: session.orderId, transactionId: session.transactionId, shippingOption: session.shippingOption }));
         else storage?.removeItem(ATTEMPT_KEY);
       }
     } catch { /* Keep the session usable when browser storage is unavailable. */ }
@@ -181,7 +184,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
           const result = await service.createOrderDraft(draft(), attemptKey);
           if (!isCurrent()) return;
           if (!result || typeof result.orderId !== 'string' || !result.orderId) throw new PaymentServiceError('invalid_response');
-          session.orderId = result.orderId; publish(); emit('order-captured');
+          session.shippingOption = quotedOption(); session.orderId = result.orderId; publish(); emit('order-captured');
         }
         const response = await service.createPayment(session.orderId, draft().payment, attemptKey);
         if (isCurrent()) accept(response);

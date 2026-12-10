@@ -33,12 +33,31 @@ function fedexError(step, res, json) {
   return error;
 }
 
+// FedEx (the sandbox above all) often answers 500 / 503 and then works on the very next try, so those
+// and network failures are retried; 4xx answers are final. No new try starts after RETRY_UNTIL_MS.
+const RETRY_DELAYS_MS = [300, 600, 1200];
+const RETRY_UNTIL_MS = 8000;
+async function fetchWithRetry(url, init) {
+  const startedAt = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= RETRY_DELAYS_MS.length || Date.now() - startedAt > RETRY_UNTIL_MS;
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(6000) });
+      if (res.status < 500 || last) return res;
+      await res.body?.cancel();
+    } catch (err) {
+      if (last) throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+  }
+}
+
 // One OAuth token per Worker isolate, reused until shortly before it expires (FedEx gives ~1 hour).
 let cachedToken = null;
 async function accessToken(env) {
   const key = `${apiBase(env)}|${env.FEDEX_API_KEY}`;
   if (cachedToken?.key === key && cachedToken.expiresAt > Date.now()) return cachedToken.value;
-  const res = await fetch(`${apiBase(env)}/oauth/token`, {
+  const res = await fetchWithRetry(`${apiBase(env)}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.FEDEX_API_KEY, client_secret: env.FEDEX_SECRET_KEY }),
@@ -93,7 +112,7 @@ export async function fedexRates(env, { origin, recipient, packages, commodities
     } : {}),
   };
 
-  const res = await fetch(`${apiBase(env)}/rate/v1/rates/quotes`, {
+  const res = await fetchWithRetry(`${apiBase(env)}/rate/v1/rates/quotes`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await accessToken(env)}`, "Content-Type": "application/json", "X-locale": "en_US" },
     body: JSON.stringify({

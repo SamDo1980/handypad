@@ -26,6 +26,9 @@ const LIST_SIZES = [
 export const SHIPPING = Object.freeze({
   // Warehouse the parcels leave from.
   origin: { countryCode: 'VN', city: 'Ho Chi Minh', postalCode: '700000' }, // TODO(confirm)
+  // Delivery within Vietnam: fixed fee the customer pays per order, whatever the quantity (FedEx does
+  // not rate it). The subsidy cap below does not apply. Converted to USD on the English page.
+  domesticFeeVnd: 100000,
   // Most the company pays towards shipping per order; the customer pays what FedEx charges above it.
   subsidyCap: { VND: 0, USD: 0 }, // TODO(confirm)
 });

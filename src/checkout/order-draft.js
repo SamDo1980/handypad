@@ -59,7 +59,7 @@ export function validateContact(customer, shipping, wantsInvoice = false) {
 }
 
 // shippingOption: the FedEx option the customer picked ({ service, name, fedexFee, subsidy, customerFee }),
-// or null while the fee cannot be quoted (it is then confirmed with the customer after the order).
+// or null while there is no fee yet (payment stays locked until there is one).
 export function buildOrderDraft(items, fields, currency, session = {}, shippingOption = null) {
   const factor = currency === 'VND' ? 1 : 100;
   const orderItems = items.map(item => ({

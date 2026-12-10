@@ -14,10 +14,10 @@ SITE_URL = "https://handypad.handyman.vn"
 PAYPAL_ENV = "sandbox"
 PAYPAL_BRAND_NAME = "HANDYPAD"
 # FedEx rates (shipping fee only). Secrets: FEDEX_API_KEY, FEDEX_SECRET_KEY, FEDEX_ACCOUNT_NUMBER.
-# "sandbox" or "live". Without the 3 secrets the checkout falls back to "shipping fee to be confirmed".
+# "sandbox" or "live". Without the 3 secrets there is no shipping fee and Payment stays locked.
 FEDEX_ENV = "sandbox"
 # Warehouse address, support cap and packed sizes: SHIPPING / SIZES in src/data/products.js.
-# Only used if FedEx does not return the page's currency.
+# Converts FedEx's USD fee for the VND page (unless the FedEx account is billed in VND). Keep it current.
 SHIPPING_FX_VND_PER_USD = "26000"
 ODOO_URL = "https://dlvcorpodoo.odoo.com"
 ODOO_DB = "samdo1980-dlvcorpodoo-main-36621845"

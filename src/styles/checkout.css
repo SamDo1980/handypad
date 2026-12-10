@@ -337,4 +337,5 @@
 .shipping-choice-detail { color: #4d5d69; font-size: var(--text-sm); }
 .shipping-choice-price { flex: none; font-size: var(--text-base); white-space: nowrap; }
 .shipping-quote-status { margin: 0 0 10px; color: #4d5d69; }
+.shipping-quote-status[data-state='unavailable'], .shipping-quote-status[data-state='error'] { color: #b3261e; font-weight: 600; }
 .shipping-quote-retry { margin-top: 10px; }

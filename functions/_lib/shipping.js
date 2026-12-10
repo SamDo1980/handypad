@@ -1,7 +1,7 @@
 // Shipping fee = FedEx rate for the order, minus the company's support (capped per order).
 // The customer pays only the part above the cap: customerFee = max(0, fedexFee - cap).
 // Cap, warehouse address and packed sizes live in src/data/products.js (SHIPPING, SIZES[].package).
-// Env: SHIPPING_FX_VND_PER_USD, used only when FedEx does not return the page's currency.
+// Env: SHIPPING_FX_VND_PER_USD converts the fee for the VND page when FedEx answers in USD.
 import { products, SIZES, SHIPPING } from "../../src/data/products.js";
 import { fedexConfigured, fedexRates } from "./fedex.js";
 
@@ -44,16 +44,25 @@ function feeIn(charges, currency, env) {
 
 const subsidyCap = (currency) => Math.max(0, Number(SHIPPING.subsidyCap[currency]) || 0);
 
+// FedEx does not rate parcels within Vietnam: one fixed fee per order, paid by the customer.
+function domesticQuote(env, currency) {
+  const fee = roundMoney(currency === "VND" ? SHIPPING.domesticFeeVnd : SHIPPING.domesticFeeVnd / Number(env.SHIPPING_FX_VND_PER_USD), currency);
+  if (!Number.isFinite(fee)) return { available: false, reason: "not_configured" };
+  return { available: true, currency, options: [{ service: "DOMESTIC_FLAT", name: "Delivery within Vietnam", transitDays: null, fedexFee: fee, subsidy: 0, customerFee: fee }] };
+}
+
 // -> { available: true, currency, options: [{ service, name, transitDays, fedexFee, subsidy, customerFee }] }
 //  | { available: false, reason }
 export async function quoteShipping(env, { items, shipping, currency }) {
   if (!["VND", "USD"].includes(currency)) return { available: false, reason: "currency" };
-  if (!fedexConfigured(env)) return { available: false, reason: "not_configured" };
   const countryCode = String(shipping?.countryCode || "").toUpperCase();
   if (!/^[A-Z]{2}$/.test(countryCode)) return { available: false, reason: "address" };
 
   const { packages, commodities } = shipmentFor(items);
   if (!packages.length) return { available: false, reason: "empty" };
+
+  if (countryCode === SHIPPING.origin.countryCode) return domesticQuote(env, currency);
+  if (!fedexConfigured(env)) return { available: false, reason: "not_configured" };
 
   let rates;
   try {
@@ -62,7 +71,9 @@ export async function quoteShipping(env, { items, shipping, currency }) {
       recipient: { countryCode, city: String(shipping.city || "").slice(0, 35), postalCode: String(shipping.postalCode || "").trim().slice(0, 10) },
       packages,
       commodities,
-      preferredCurrency: currency,
+      // Always USD: asking for VND returns no usable prices. feeIn() still takes a VND price when the
+      // account is billed in VND, and otherwise converts with SHIPPING_FX_VND_PER_USD.
+      preferredCurrency: "USD",
     });
   } catch (err) {
     console.error(err);

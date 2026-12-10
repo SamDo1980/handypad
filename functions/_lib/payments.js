@@ -25,17 +25,17 @@ export const payments = createPaymentKit({
     const currency = METHOD_CURRENCY[body.method];
     if (!currency) throw new PaymentError("Phương thức không hỗ trợ");
     const quote = await quoteShipping(env, { items: body.items, shipping, currency });
-    let chosen = null;
-    if (quote.available) {
-      chosen = quote.options.find((option) => option.service === body.shippingService);
-      if (!chosen || Number(body.shippingFee) !== chosen.customerFee) throw new PaymentError("Phí vận chuyển đã thay đổi, vui lòng chọn lại", 409);
-    }
-    const shippingFee = chosen ? chosen.customerFee : 0;
+    // No fee, no payment: the goods are never charged without their shipping.
+    if (!quote.available) throw new PaymentError("Chưa có phí vận chuyển cho đơn hàng này, chưa thể thanh toán", 409);
+    const chosen = quote.options.find((option) => option.service === body.shippingService);
+    if (!chosen || Number(body.shippingFee) !== chosen.customerFee) throw new PaymentError("Phí vận chuyển đã thay đổi, vui lòng chọn lại", 409);
+    const shippingFee = chosen.customerFee;
     const merchandise = currency === "VND" ? subtotal : subtotalUsd;
     const total = currency === "VND" ? merchandise + shippingFee : Math.round((merchandise + shippingFee) * 100) / 100;
 
     const note = items.map((i) => `${i.quantity}x ${i.name} (${i.variant})`).join("; ")
-      + (chosen ? `; Ship FedEx ${chosen.name}: ${chosen.fedexFee} ${currency} (công ty hỗ trợ ${chosen.subsidy}, khách trả ${chosen.customerFee})` : "; Phí ship: chờ xác nhận");
+      + (chosen.service === "DOMESTIC_FLAT" ? `; Ship nội địa (phí cố định): ${chosen.customerFee} ${currency}`
+        : `; Ship ${chosen.name}: ${chosen.fedexFee} ${currency} (công ty hỗ trợ ${chosen.subsidy}, khách trả ${chosen.customerFee})`);
     return {
       amounts: { [currency]: total },
       description: note,
@@ -52,11 +52,11 @@ export const payments = createPaymentKit({
         shipping_city: shipping.city || null,
         shipping_country: shipping.country || null,
         shipping_postal_code: shipping.postalCode || null,
-        shipping_service: chosen?.service || null,
-        shipping_currency: chosen ? currency : null,
-        shipping_fee_fedex: chosen?.fedexFee ?? null,
-        shipping_subsidy: chosen?.subsidy ?? null,
-        shipping_fee_customer: chosen?.customerFee ?? null,
+        shipping_service: chosen.service,
+        shipping_currency: currency,
+        shipping_fee_fedex: chosen.fedexFee,
+        shipping_subsidy: chosen.subsidy,
+        shipping_fee_customer: chosen.customerFee,
         items_json: JSON.stringify(items),
         note
       }

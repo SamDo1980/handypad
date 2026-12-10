@@ -91,7 +91,7 @@ export function createOrderCompletion(checkout) {
 
   // FedEx shipping options: quoted once country, city / province (and postal code) are filled in.
   const carrier = element('fieldset', 'payment-choice-group shipping-options');
-  const carrierLegend = element('legend'); carrierLegend.append(element('span', 'payment-group-title', t('Shipping method (FedEx)')));
+  const carrierLegend = element('legend'); carrierLegend.append(element('span', 'payment-group-title', t('Shipping method')));
   const carrierStatus = element('p', 'shipping-quote-status'); carrierStatus.setAttribute('role', 'status'); carrierStatus.setAttribute('aria-live', 'polite');
   const carrierRetry = element('button', 'button shipping-quote-retry', t('Try again')); carrierRetry.type = 'button';
   carrierRetry.addEventListener('click', () => checkout.retryShippingQuote());
@@ -102,14 +102,19 @@ export function createOrderCompletion(checkout) {
   function renderCarrier(state) {
     const { shippingQuote: q, order } = state;
     const messages = {
-      idle: 'Enter country and city / province to see FedEx shipping options',
-      loading: 'Getting FedEx shipping rates…',
+      idle: 'Enter country and city / province to see shipping options',
+      loading: 'Getting shipping rates…',
       error: "We couldn't get shipping rates. Please try again.",
     };
-    const unavailable = q.reason === 'postal_code' ? 'Enter a valid postal code to get FedEx shipping rates' : 'Shipping fee will be confirmed separately';
+    const unavailable = {
+      postal_code: 'Enter a valid postal code to get FedEx shipping rates',
+      no_service: 'FedEx has no service for this address. Please check it or contact sales to order.',
+    }[q.reason] ?? "We couldn't get the shipping fee. Please try again or contact sales.";
     carrierStatus.textContent = q.status === 'ready' ? '' : t(q.status === 'unavailable' ? unavailable : messages[q.status] ?? '');
     carrierStatus.hidden = q.status === 'ready';
-    carrierRetry.hidden = q.status !== 'error';
+    // Offer another try unless trying again cannot help.
+    carrierRetry.hidden = q.status !== 'error' && (q.status !== 'unavailable' || ['postal_code', 'no_service'].includes(q.reason));
+    carrierStatus.dataset.state = q.status;
     carrier.hidden = state.paymentMode === 'simulation';
     const key = JSON.stringify([q.status, q.options, q.selected]);
     if (key === carrierRendered) return;
@@ -121,7 +126,7 @@ export function createOrderCompletion(checkout) {
       const copy = element('span', 'payment-choice-copy');
       const detail = [option.transitDays ? `${option.transitDays} ${t(option.transitDays === 1 ? 'business day' : 'business days')}` : '',
         option.subsidy > 0 ? `${t('FedEx fee')} ${formatPrice(option.fedexFee, order.currency)} · ${t('we cover')} ${formatPrice(option.subsidy, order.currency)}` : ''].filter(Boolean).join(' · ');
-      copy.append(element('strong', 'payment-choice-title', option.name), element('span', 'shipping-choice-detail', detail));
+      copy.append(element('strong', 'payment-choice-title', t(option.name)), element('span', 'shipping-choice-detail', detail));
       const price = element('strong', 'shipping-choice-price', option.customerFee > 0 ? formatPrice(option.customerFee, order.currency) : t('Free'));
       button.append(radio, copy, price);
       button.addEventListener('click', () => checkout.selectShipping(option.service));
@@ -195,7 +200,8 @@ export function createOrderCompletion(checkout) {
   function render(state) {
     const { order, busy } = state, p = order.payment;
     shipping.placeholder.textContent = t('Add an item to your order first');
-    payment.placeholder.textContent = t(state.shippingUnlocked ? 'Complete Contact & Shipping first' : 'Add an item to your order first');
+    payment.placeholder.textContent = t(state.contactComplete ? 'Payment opens once the shipping fee is available'
+      : state.shippingUnlocked ? 'Complete Contact & Shipping first' : 'Add an item to your order first');
     setState(shipping, state.shippingUnlocked, state.paymentUnlocked);
     renderCarrier(state);
     setState(payment, state.paymentUnlocked, p.status === 'confirmed');
@@ -252,7 +258,7 @@ export function createOrderCompletion(checkout) {
       confirmation.append(element('h3', '', t('Payment received')));
       const details = element('dl', 'payment-summary');
       const methodLabel = methods.get(p.method).getAttribute('aria-label') || methods.get(p.method).querySelector('.payment-choice-title').textContent;
-      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', order.shipping.feeStatus === 'quoted' ? `${formatPrice(order.shipping.fee, order.currency)} (${order.shipping.serviceName})` : t('To be confirmed')]]) {
+      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', order.shipping.feeStatus === 'quoted' ? `${formatPrice(order.shipping.fee, order.currency)} (${t(order.shipping.serviceName)})` : t('To be confirmed')]]) {
         const row = element('div'); row.append(element('dt', '', t(label)), element('dd', '', value)); details.append(row);
       }
       const newOrder = element('button', 'button button-primary payment-new-order', t('Start a new order')); newOrder.type = 'button';

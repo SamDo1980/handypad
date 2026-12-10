@@ -58,6 +58,7 @@ FedEx again and refuses (409) if the fee no longer matches what the customer saw
 - Vars in `wrangler.toml`: `FEDEX_ENV` (`sandbox` / `live`), `SHIPPING_FX_VND_PER_USD`.
 - In `src/data/products.js`: `SHIPPING.origin` (warehouse), `SHIPPING.subsidyCap` (VND / USD)
   and each size's `package` (packed weight and carton size of one pad).
-- Without the 3 secrets, or when FedEx has no service for the address, checkout falls back
-  to "shipping fee to be confirmed" and charges the goods only.
+- No fee, no payment: without the 3 secrets, when FedEx fails or has no service for the address,
+  the Payment step stays locked and `create-order` refuses (409). Delivery within Vietnam is
+  not rated by FedEx: it costs a fixed `SHIPPING.domesticFeeVnd` per order (`src/data/products.js`).
 - Local testing: `FEDEX_API_BASE` in `.dev.vars` points the API at a mock server.
