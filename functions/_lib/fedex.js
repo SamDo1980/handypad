@@ -24,6 +24,15 @@ const STATE_CODES = {
     Saskatchewan: "SK", Yukon: "YT" },
 };
 
+// Error carrying which step FedEx refused ("login" / "rates"), the HTTP status and FedEx's own codes.
+function fedexError(step, res, json) {
+  const label = step === "login" ? "đăng nhập" : "báo giá";
+  const error = new Error(`FedEx ${label} lỗi: ${res.status} ${JSON.stringify(json.errors || json)}`);
+  error.fedexErrors = Array.isArray(json.errors) ? json.errors : [];
+  error.fedexDetail = { step, status: res.status, codes: error.fedexErrors.map((e) => String(e.code)) };
+  return error;
+}
+
 // One OAuth token per Worker isolate, reused until shortly before it expires (FedEx gives ~1 hour).
 let cachedToken = null;
 async function accessToken(env) {
@@ -35,7 +44,7 @@ async function accessToken(env) {
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.FEDEX_API_KEY, client_secret: env.FEDEX_SECRET_KEY }),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.access_token) throw new Error(`FedEx đăng nhập lỗi: ${res.status} ${JSON.stringify(json.errors || "")}`);
+  if (!res.ok || !json.access_token) throw fedexError("login", res, json);
   cachedToken = { key, value: json.access_token, expiresAt: Date.now() + (Number(json.expires_in || 3600) - 120) * 1000 };
   return json.access_token;
 }
@@ -70,7 +79,9 @@ export async function fedexRates(env, { origin, recipient, packages, commodities
     })),
     ...(international ? {
       customsClearanceDetail: {
-        dutiesPayment: { paymentType: "RECIPIENT" },
+        // The Rate API accepts only SENDER here (RATE.PAYMENTTYPE.NOTALLOWED otherwise). It is for the
+        // quote only: who really pays import duties is set when the shipment is booked.
+        dutiesPayment: { paymentType: "SENDER" },
         commodities: commodities.map((c) => ({
           description: c.description,
           quantity: c.quantity,
@@ -92,11 +103,7 @@ export async function fedexRates(env, { origin, recipient, packages, commodities
     }),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(`FedEx báo giá lỗi: ${res.status} ${JSON.stringify(json.errors || json)}`);
-    error.fedexErrors = json.errors || [];
-    throw error;
-  }
+  if (!res.ok) throw fedexError("rates", res, json);
 
   return (json.output?.rateReplyDetails || []).map((detail) => ({
     service: detail.serviceType,

@@ -68,7 +68,8 @@ export async function quoteShipping(env, { items, shipping, currency }) {
     console.error(err);
     // A missing / wrong postal code is the usual reason; let the customer fix it.
     const postal = (err.fedexErrors || []).some((e) => /POSTAL/i.test(`${e.code} ${e.message}`));
-    return { available: false, reason: postal ? "postal_code" : "fedex_error" };
+    // detail: FedEx's error codes only (no keys, no address), to diagnose without opening the logs.
+    return { available: false, reason: postal ? "postal_code" : "fedex_error", detail: err.fedexDetail || { step: "network" } };
   }
 
   const cap = subsidyCap(currency);
