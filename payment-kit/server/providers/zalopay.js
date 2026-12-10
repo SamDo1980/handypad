@@ -37,7 +37,8 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
       const appTime = Date.now();
       const appUser = "guest";
       const amount = Math.round(order.amount);
-      const embedData = JSON.stringify({ redirecturl: returnUrl });
+      // Empty list = the gateway shows every method in the merchant's contract (international cards included).
+      const embedData = JSON.stringify({ redirecturl: returnUrl, preferred_payment_method: [] });
       const item = "[]";
 
       const macInput = [appId, appTransId, appUser, amount, appTime, embedData, item].join("|");

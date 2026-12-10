@@ -1,6 +1,6 @@
 import { element } from '../lib/dom.js';
 import { t } from '../lib/locale.js';
-import { formatPrice } from '../lib/storefront.js';
+import { formatPrice, formatCharge } from '../lib/storefront.js';
 import { secureURL } from '../checkout/payment-service.js';
 import { methodOffered } from '../checkout/order-draft.js';
 import { createCountrySelect } from './country-select.js';
@@ -12,7 +12,7 @@ import { scrollToElement } from '../lib/scroll.js';
 
 export function createPaymentSummary(order, compact = false) {
   const list = element('dl', compact ? 'payment-summary summary-payment' : 'payment-summary');
-  const { shipping } = order, quoted = shipping.feeStatus === 'quoted';
+  const { shipping, payment: { charge } } = order, quoted = shipping.feeStatus === 'quoted';
   const rows = [
     ['Merchandise subtotal', formatPrice(order.merchandiseSubtotal, order.currency)],
     ...(quoted && shipping.subsidy > 0 ? [
@@ -20,6 +20,7 @@ export function createPaymentSummary(order, compact = false) {
       ['Shipping support', `−${formatPrice(shipping.subsidy, order.currency)}`],
     ] : []),
     ['Shipping fee', quoted ? formatPrice(shipping.fee, order.currency) : t('To be confirmed')],
+    ...(charge.currency !== order.currency ? [[`Charged in ${charge.currency}`, formatCharge(charge)]] : []),
   ];
   for (const [label, value] of rows) {
     const row = element('div'); row.append(element('dt', '', t(label)), element('dd', label === 'Shipping fee' ? 'shipping-status' : '', value)); list.append(row);
@@ -175,7 +176,7 @@ export function createOrderCompletion(checkout) {
     group.append(cards); payment.content.append(group); return buttons;
   }
   // Orders are paid in full: the step goes straight to the payment method and its pay button.
-  // Methods a currency cannot use are left out (PayPal: USD page only, ZaloPay: VND page only),
+  // Methods a currency cannot use are left out (PayPal has no VND, so it shows on the USD page only),
   // and so are methods that are switched off in checkout/config.js.
   const currency = checkout.getState().order.currency;
   const methods = choices('Payment method', METHODS.filter(({ value }) => methodOffered(value, currency) && checkout.getState().methodAvailability[value]), checkout.selectMethod);
@@ -231,8 +232,9 @@ export function createOrderCompletion(checkout) {
       button.disabled = !state.methodAvailability[value];
       button.setAttribute('aria-pressed', String(!button.disabled && value === p.method));
       const availability = button.querySelector('.method-availability');
-      availability.textContent = button.disabled ? t('Currently unavailable') : '';
-      availability.hidden = !button.disabled;
+      const note = value === 'zalopay' && order.currency !== 'VND' ? 'International cards and ZaloPay app · charged in VND' : '';
+      availability.textContent = button.disabled ? t('Currently unavailable') : note;
+      availability.hidden = !availability.textContent;
     }
     cta.textContent = t(busy ? 'Processing…' : p.method ? 'Pay' : 'Select a payment method');
     cta.disabled = !state.canPay || busy;
@@ -264,7 +266,7 @@ export function createOrderCompletion(checkout) {
       confirmation.append(element('h3', '', t('Payment received')));
       const details = element('dl', 'payment-summary');
       const methodLabel = methods.get(p.method).getAttribute('aria-label') || methods.get(p.method).querySelector('.payment-choice-title').textContent;
-      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', formatPrice(p.amountPaid, order.currency)], ['Payment method', methodLabel], ['Shipping fee', order.shipping.feeStatus === 'quoted' ? `${formatPrice(order.shipping.fee, order.currency)} (${t(order.shipping.serviceName)})` : t('To be confirmed')]]) {
+      for (const [label, value] of [['Order reference', order.orderId], ['Amount paid', p.charge.currency === order.currency ? formatPrice(p.amountPaid, order.currency) : `${formatCharge(p.charge)} (≈ ${formatPrice(p.amountPaid, order.currency)})`], ['Payment method', methodLabel], ['Shipping fee', order.shipping.feeStatus === 'quoted' ? `${formatPrice(order.shipping.fee, order.currency)} (${t(order.shipping.serviceName)})` : t('To be confirmed')]]) {
         const row = element('div'); row.append(element('dt', '', t(label)), element('dd', '', value)); details.append(row);
       }
       const newOrder = element('button', 'button button-primary payment-new-order', t('Start a new order')); newOrder.type = 'button';

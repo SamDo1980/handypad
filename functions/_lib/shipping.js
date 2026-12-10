@@ -48,10 +48,11 @@ const subsidyCap = (currency) => Math.max(0, Number(SHIPPING.subsidyCap[currency
 async function domesticQuote(env, currency) {
   const fee = roundMoney(currency === "VND" ? SHIPPING.domesticFeeVnd : SHIPPING.domesticFeeVnd / await vndPerUsd(env), currency);
   if (!Number.isFinite(fee)) return { available: false, reason: "not_configured" };
-  return { available: true, currency, options: [{ service: "DOMESTIC_FLAT", name: "Delivery within Vietnam", transitDays: null, fedexFee: fee, subsidy: 0, customerFee: fee }] };
+  return { available: true, currency, options: [{ service: "DOMESTIC_FLAT", name: "Delivery within Vietnam", transitDays: null, fedexFee: fee, subsidy: 0, customerFee: fee, customerFeeVnd: SHIPPING.domesticFeeVnd }] };
 }
 
-// -> { available: true, currency, options: [{ service, name, transitDays, fedexFee, subsidy, customerFee }] }
+// customerFeeVnd: the same fee as charged by ZaloPay, which takes VND whatever currency the page shows.
+// -> { available: true, currency, options: [{ service, name, transitDays, fedexFee, subsidy, customerFee, customerFeeVnd }] }
 //  | { available: false, reason }
 export async function quoteShipping(env, { items, shipping, currency }) {
   if (!["VND", "USD"].includes(currency)) return { available: false, reason: "currency" };
@@ -83,15 +84,18 @@ export async function quoteShipping(env, { items, shipping, currency }) {
     return { available: false, reason: postal ? "postal_code" : "fedex_error", detail: err.fedexDetail || { step: "network" } };
   }
 
-  const cap = subsidyCap(currency);
   const fx = await vndPerUsd(env);
+  const priceIn = (rate, target) => {
+    const raw = feeIn(rate.charges, target, fx);
+    if (raw == null) return null;
+    const fedexFee = roundMoney(raw, target);
+    const subsidy = roundMoney(Math.min(subsidyCap(target), fedexFee), target);
+    return { fedexFee, subsidy, customerFee: roundMoney(fedexFee - subsidy, target) };
+  };
   const options = rates
     .map((rate) => {
-      const raw = feeIn(rate.charges, currency, fx);
-      if (raw == null) return null;
-      const fedexFee = roundMoney(raw, currency);
-      const subsidy = roundMoney(Math.min(cap, fedexFee), currency);
-      return { service: rate.service, name: rate.name, transitDays: rate.transitDays, fedexFee, subsidy, customerFee: roundMoney(fedexFee - subsidy, currency) };
+      const price = priceIn(rate, currency), vnd = priceIn(rate, "VND");
+      return price && vnd && { service: rate.service, name: rate.name, transitDays: rate.transitDays, ...price, customerFeeVnd: vnd.customerFee };
     })
     .filter(Boolean)
     .sort((a, b) => a.fedexFee - b.fedexFee);

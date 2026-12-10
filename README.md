@@ -4,8 +4,8 @@ Frontend: `index.html` + `src/` (native ES modules, no build step).
 Backend: Cloudflare Pages Functions + D1, built from the reusable `payment-kit/`
 folder — see [payment-kit/README.md](payment-kit/README.md) (*Hướng dẫn kết nối payment*).
 
-Payment methods: **ZaloPay** (charges VND, offered on the Vietnamese/VND
-page only) and **PayPal** (charges USD, offered on the English/USD page only). Card and bank transfer are switched off in
+Payment methods: **ZaloPay** (charges VND; on the English/USD page the
+VND amount is shown before paying) and **PayPal** (charges USD, offered on the English/USD page only). Card and bank transfer are switched off in
 `src/checkout/config.js` and not shown.
 
 After a verified payment: Odoo Sales Order (confirmed, emailed to the customer

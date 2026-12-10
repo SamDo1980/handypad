@@ -1,6 +1,6 @@
 import { element } from '../lib/dom.js';
 import { t } from '../lib/locale.js';
-import { formatPrice } from '../lib/storefront.js';
+import { formatPrice, formatCharge } from '../lib/storefront.js';
 import { formatCardNumber, formatExpiry, validateCard, paymentErrorMessage } from '../checkout/card-validation.js';
 import { secureURL, openPaymentPopup, onPaymentReturn } from '../checkout/payment-service.js';
 import { bankTransferConfig } from '../checkout/bank-transfer-config.js';
@@ -150,7 +150,12 @@ export function createPaymentModal(checkout) {
         await openGateway();
       });
     } else if (method === 'zalopay') {
-      const steps = element('ol', 'zalopay-steps'); for (const text of ['Open ZaloPay','Open QR scanner','Scan and confirm']) steps.append(element('li','',t(text))); content.append(steps);
+      if (state.order.payment.charge.currency === state.order.currency) {
+        const steps = element('ol', 'zalopay-steps'); for (const text of ['Open ZaloPay','Open QR scanner','Scan and confirm']) steps.append(element('li','',t(text))); content.append(steps);
+      } else {
+        // USD page: mostly foreign customers paying by card on ZaloPay's page.
+        content.append(element('p', 'paypal-modal-note', 'You will finish the payment securely on ZaloPay, by international card or with the ZaloPay app. The amount is charged in Vietnamese dong (VND); your bank converts it at its own rate.'));
+      }
       const gateway = element('div', 'simulation-gateway'); gateway.hidden = true;
       const gatewayBrand = element('img', 'zalopay-gateway-logo'); gatewayBrand.src = `${'./'}assets/Zalopay-logo.png`; gatewayBrand.alt = 'ZaloPay';
       const back = element('button','button',t('Return to checkout')); back.type = 'button'; gateway.append(gatewayBrand, back); content.append(gateway);
@@ -166,7 +171,8 @@ export function createPaymentModal(checkout) {
     }
     update = current => {
       const p = current.order.payment, pending = simulation ? ['pending','awaiting_confirmation'].includes(current.simulationStatus) : ['pending','awaiting_confirmation'].includes(p.status);
-      dueLabel.textContent = t('Amount due now'); dueValue.textContent = formatPrice(p.amountDueNow,current.order.currency);
+      const shown = formatPrice(p.amountDueNow,current.order.currency), converted = p.charge.currency !== current.order.currency;
+      dueLabel.textContent = t('Amount due now') + (converted ? ` (≈ ${shown})` : ''); dueValue.textContent = converted ? formatCharge(p.charge) : shown;
       formError.textContent = current.error ? t(paymentErrorMessage(current.error)) : ''; formError.hidden = !current.error;
       status.textContent = current.busy ? t('Processing…') : p.status === 'confirmed' ? t('Payment confirmed') : method === 'bank_transfer' && pending ? t('Waiting for transfer confirmation') : pending && returnFailed ? t('Payment was not completed. You can try again.') : pending ? t('Waiting for payment confirmation') : '';
       action.textContent = t(current.busy ? 'Processing…' : method === 'zalopay' ? pending ? 'Reopen payment window' : 'Open payment window' : method === 'paypal' ? pending && !simulation ? 'Reopen payment window' : 'Continue to PayPal' : method === 'bank_transfer' ? 'View bank transfer details' : 'Pay');

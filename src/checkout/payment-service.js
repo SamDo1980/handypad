@@ -46,11 +46,11 @@ export function createPaymentService({ apiBase = null, methods = {} } = {}, fetc
         customerName: customer.fullName, customerEmail: customer.email, customerPhone: customer.phone,
         company: customer.company || null, taxCode: customer.taxCode || null, vatInvoice: draft.vatInvoice === true,
         shipping: { address: shipping.address, city: shipping.cityProvince, country: shipping.country, countryCode: shipping.countryCode, postalCode: shipping.postalCode },
-        shippingService: shipping.service, shippingFee: shipping.fee,
+        shippingService: shipping.service, shippingFee: payment.charge.shippingFee,
         items: draft.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
       });
-      // The server works the total out itself; it must be what the customer was shown.
-      if (Number(result.amount) !== draft.payment.amountDueNow || result.currency !== draft.currency) throw new PaymentClientError('shipping_changed');
+      // The server works the total out itself; it must be the charge the customer was shown.
+      if (Number(result.amount) !== payment.charge.amount || result.currency !== payment.charge.currency) throw new PaymentClientError('shipping_changed');
       remember({ orderId: result.orderId, payUrl: result.payUrl, currency: draft.currency, amountDueNow: draft.payment.amountDueNow });
       return { orderId: result.orderId };
     },
