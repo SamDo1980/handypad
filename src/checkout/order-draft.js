@@ -11,8 +11,10 @@ const OPTIONAL_SHIPPING_FIELDS = ['countryCode', 'postalCode'];
 // `amountOption: 'full'` so the payment service receives the same order shape as before.
 export const AMOUNT_OPTION = 'full';
 export const PAYMENT_METHODS = ['card', 'paypal', 'zalopay', 'bank_transfer'];
-// PayPal cannot charge in VND, so it is offered on the USD (English) page only.
-const METHOD_CURRENCIES = { paypal: ['USD'] };
+// Each gateway charges one currency, so it is offered only on the page showing that currency: the server
+// refuses an order whose shipping fee or total was shown in another one. Keep in step with
+// METHOD_CURRENCY in functions/_lib/payments.js.
+const METHOD_CURRENCIES = { paypal: ['USD'], zalopay: ['VND'] };
 export const methodOffered = (method, currency) => METHOD_CURRENCIES[method]?.includes(currency) ?? true;
 const cleanFields = (value, fields) => Object.fromEntries(fields.map(key => [key, typeof value?.[key] === 'string' ? value[key].slice(0, 500) : '']));
 

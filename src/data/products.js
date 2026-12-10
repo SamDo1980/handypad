@@ -24,8 +24,8 @@ const LIST_SIZES = [
 // FedEx shipping (fee quoted by functions/_lib/shipping.js).
 // package (per size above): packed weight and carton size of ONE pad; each pad ships as one FedEx package.
 export const SHIPPING = Object.freeze({
-  // Warehouse the parcels leave from.
-  origin: { countryCode: 'VN', city: 'Ho Chi Minh', postalCode: '700000' }, // TODO(confirm)
+  // Warehouse the parcels leave from: 29 Nguyễn Văn Quỳ, District 7, Ho Chi Minh City.
+  origin: { countryCode: 'VN', city: 'Ho Chi Minh', postalCode: '700000' },
   // Delivery within Vietnam: fixed fee the customer pays per order, whatever the quantity (FedEx does
   // not rate it). The subsidy cap below does not apply. Converted to USD on the English page.
   domesticFeeVnd: 100000,

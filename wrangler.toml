@@ -17,7 +17,8 @@ PAYPAL_BRAND_NAME = "HANDYPAD"
 # "sandbox" or "live". Without the 3 secrets there is no shipping fee and Payment stays locked.
 FEDEX_ENV = "sandbox"
 # Warehouse address, support cap and packed sizes: SHIPPING / SIZES in src/data/products.js.
-# Converts FedEx's USD fee for the VND page (unless the FedEx account is billed in VND). Keep it current.
+# Backup exchange rate only: the live rate is fetched at quote / order time (functions/_lib/fx.js). Used when
+# both sources are down, and to reject a live rate more than 20% away from it.
 SHIPPING_FX_VND_PER_USD = "26000"
 ODOO_URL = "https://dlvcorpodoo.odoo.com"
 ODOO_DB = "samdo1980-dlvcorpodoo-main-36621845"

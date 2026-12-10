@@ -1,9 +1,10 @@
 // Shipping fee = FedEx rate for the order, minus the company's support (capped per order).
 // The customer pays only the part above the cap: customerFee = max(0, fedexFee - cap).
 // Cap, warehouse address and packed sizes live in src/data/products.js (SHIPPING, SIZES[].package).
-// Env: SHIPPING_FX_VND_PER_USD converts the fee for the VND page when FedEx answers in USD.
+// Fees in the other currency are converted at the live rate (fx.js).
 import { products, SIZES, SHIPPING } from "../../src/data/products.js";
 import { fedexConfigured, fedexRates } from "./fedex.js";
+import { vndPerUsd } from "./fx.js";
 
 const PACKAGING = Object.fromEntries(SIZES.map((size) => [size.id, size.package]));
 
@@ -32,11 +33,10 @@ function shipmentFor(rawItems) {
 }
 
 // Pick the price the company actually pays (account rate), in the page's currency if FedEx gave it.
-function feeIn(charges, currency, env) {
+function feeIn(charges, currency, fx) {
   const ordered = [...charges].sort((a, b) => Number(b.account) - Number(a.account));
   const exact = ordered.find((charge) => charge.currency === currency);
   if (exact) return exact.amount;
-  const fx = Number(env.SHIPPING_FX_VND_PER_USD);
   const other = ordered.find((charge) => ["VND", "USD"].includes(charge.currency));
   if (!other || !(fx > 0)) return null;
   return currency === "VND" ? other.amount * fx : other.amount / fx;
@@ -45,8 +45,8 @@ function feeIn(charges, currency, env) {
 const subsidyCap = (currency) => Math.max(0, Number(SHIPPING.subsidyCap[currency]) || 0);
 
 // FedEx does not rate parcels within Vietnam: one fixed fee per order, paid by the customer.
-function domesticQuote(env, currency) {
-  const fee = roundMoney(currency === "VND" ? SHIPPING.domesticFeeVnd : SHIPPING.domesticFeeVnd / Number(env.SHIPPING_FX_VND_PER_USD), currency);
+async function domesticQuote(env, currency) {
+  const fee = roundMoney(currency === "VND" ? SHIPPING.domesticFeeVnd : SHIPPING.domesticFeeVnd / await vndPerUsd(env), currency);
   if (!Number.isFinite(fee)) return { available: false, reason: "not_configured" };
   return { available: true, currency, options: [{ service: "DOMESTIC_FLAT", name: "Delivery within Vietnam", transitDays: null, fedexFee: fee, subsidy: 0, customerFee: fee }] };
 }
@@ -72,7 +72,7 @@ export async function quoteShipping(env, { items, shipping, currency }) {
       packages,
       commodities,
       // Always USD: asking for VND returns no usable prices. feeIn() still takes a VND price when the
-      // account is billed in VND, and otherwise converts with SHIPPING_FX_VND_PER_USD.
+      // account is billed in VND, and otherwise converts at the live rate.
       preferredCurrency: "USD",
     });
   } catch (err) {
@@ -84,9 +84,10 @@ export async function quoteShipping(env, { items, shipping, currency }) {
   }
 
   const cap = subsidyCap(currency);
+  const fx = await vndPerUsd(env);
   const options = rates
     .map((rate) => {
-      const raw = feeIn(rate.charges, currency, env);
+      const raw = feeIn(rate.charges, currency, fx);
       if (raw == null) return null;
       const fedexFee = roundMoney(raw, currency);
       const subsidy = roundMoney(Math.min(cap, fedexFee), currency);

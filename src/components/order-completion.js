@@ -175,7 +175,7 @@ export function createOrderCompletion(checkout) {
     group.append(cards); payment.content.append(group); return buttons;
   }
   // Orders are paid in full: the step goes straight to the payment method and its pay button.
-  // Methods a currency cannot use are left out (PayPal has no VND, so it shows on the USD page only),
+  // Methods a currency cannot use are left out (PayPal: USD page only, ZaloPay: VND page only),
   // and so are methods that are switched off in checkout/config.js.
   const currency = checkout.getState().order.currency;
   const methods = choices('Payment method', METHODS.filter(({ value }) => methodOffered(value, currency) && checkout.getState().methodAvailability[value]), checkout.selectMethod);

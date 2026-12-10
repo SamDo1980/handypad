@@ -4,8 +4,8 @@ Frontend: `index.html` + `src/` (native ES modules, no build step).
 Backend: Cloudflare Pages Functions + D1, built from the reusable `payment-kit/`
 folder — see [payment-kit/README.md](payment-kit/README.md) (*Hướng dẫn kết nối payment*).
 
-Payment methods: **ZaloPay** (charges VND) and **PayPal** (charges USD, offered on
-the English/USD page only). Card and bank transfer are switched off in
+Payment methods: **ZaloPay** (charges VND, offered on the Vietnamese/VND
+page only) and **PayPal** (charges USD, offered on the English/USD page only). Card and bank transfer are switched off in
 `src/checkout/config.js` and not shown.
 
 After a verified payment: Odoo Sales Order (confirmed, emailed to the customer
@@ -55,10 +55,17 @@ customer pays the rest, which is added to the PayPal / ZaloPay amount. `create-o
 FedEx again and refuses (409) if the fee no longer matches what the customer saw.
 
 - Secrets: `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `FEDEX_ACCOUNT_NUMBER`.
-- Vars in `wrangler.toml`: `FEDEX_ENV` (`sandbox` / `live`), `SHIPPING_FX_VND_PER_USD`.
+- Vars in `wrangler.toml`: `FEDEX_ENV` (`sandbox` / `live`), `SHIPPING_FX_VND_PER_USD` (backup rate: the live one comes
+  from Vietcombank, then currency-api, see `functions/_lib/fx.js`).
 - In `src/data/products.js`: `SHIPPING.origin` (warehouse), `SHIPPING.subsidyCap` (VND / USD)
   and each size's `package` (packed weight and carton size of one pad).
 - No fee, no payment: without the 3 secrets, when FedEx fails or has no service for the address,
   the Payment step stays locked and `create-order` refuses (409). Delivery within Vietnam is
   not rated by FedEx: it costs a fixed `SHIPPING.domesticFeeVnd` per order (`src/data/products.js`).
 - Local testing: `FEDEX_API_BASE` in `.dev.vars` points the API at a mock server.
+
+## Before every deploy
+
+After editing anything in `src/` (prices included) or `payment-kit/client/`, run
+`node scripts/build-css.mjs` and commit `index.html` and `src/styles/bundle.css`. It bundles the CSS and
+puts a content hash in every JS / CSS URL; without it Cloudflare and browsers may serve the old files for hours.
