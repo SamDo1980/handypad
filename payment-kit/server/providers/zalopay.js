@@ -47,7 +47,8 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
           embed_data: embedData,
           item,
           bank_code: "",
-          description: order.description || `Thanh toan don hang ${order.id}`,
+          // ZaloPay allows 256 characters; an order with many products is longer than that.
+          description: (order.description || `Thanh toan don hang ${order.id}`).slice(0, 256),
           callback_url: `${siteUrl}${callbackRoute}`,
           mac
         })
@@ -65,13 +66,13 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
         const { data, mac } = await request.json();
         const expected = await hmacSha256Hex(env.ZALOPAY_KEY2 || SANDBOX.key2, data);
         if (!timingSafeEqual(expected, mac)) {
-          return Response.json({ return_code: -1, return_message: "mac not matched" });
+          return Response.json({ return_code: 2, return_message: "mac not matched" });
         }
 
         const info = JSON.parse(data);
         const orderId = String(info.app_trans_id).slice(String(info.app_trans_id).indexOf("_") + 1);
         const result = await confirmPaid(orderId, { amount: info.amount, currency: "VND" });
-        if (!result.ok) return Response.json({ return_code: -1, return_message: result.reason });
+        if (!result.ok) return Response.json({ return_code: 2, return_message: result.reason });
 
         return Response.json({ return_code: 1, return_message: "success" });
       } catch (err) {

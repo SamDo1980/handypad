@@ -128,7 +128,13 @@ export function createOrderCompletion(checkout) {
         option.subsidy > 0 ? `${t('FedEx fee')} ${formatPrice(option.fedexFee, order.currency)} · ${t('we cover')} ${formatPrice(option.subsidy, order.currency)}` : ''].filter(Boolean).join(' · ');
       copy.append(element('strong', 'payment-choice-title', t(option.name)), element('span', 'shipping-choice-detail', detail));
       const price = element('strong', 'shipping-choice-price', option.customerFee > 0 ? formatPrice(option.customerFee, order.currency) : t('Free'));
-      button.append(radio, copy, price);
+      button.append(radio);
+      if (option.service !== 'DOMESTIC_FLAT') { // the flat domestic fee is not a FedEx service
+        const logo = element('span', 'shipping-choice-logo'); logo.setAttribute('aria-hidden', 'true');
+        const image = element('img'); image.src = './assets/fedex.png'; image.alt = ''; image.width = 240; image.height = 74; logo.append(image);
+        button.append(logo);
+      }
+      button.append(copy, price);
       button.addEventListener('click', () => checkout.selectShipping(option.service));
       return button;
     }));
