@@ -90,25 +90,34 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
       if (quote.status === 'ready' && !quote.options.some(option => option.service === selectedService)) selectedService = quote.options[0].service;
       // A quote only refreshes the fee shown. An order already created (being paid, or paid and
       // waiting for "Start a new order") must survive it; cart / address edits still invalidate it.
-      if (session.orderId) publish(); else invalidate();
+      if (session.orderId) { publish(); return; }
+      // After a refused payment, keep the explanation on screen next to the fresh fee.
+      const notice = error === 'shipping_changed' ? error : null;
+      invalidate();
+      if (notice) { error = notice; publish(); }
     }, 600);
   }
-  // Live payments are confirmed by provider webhooks; poll quietly until the order is PAID.
-  let pollTimer = null;
+  // Live payments are confirmed by provider webhooks; poll quietly until the order is PAID: every 4 s for
+  // 2 minutes, then every 15 s, and stop after 15 minutes (an abandoned payment would be polled for ever).
+  // Returning from the gateway and the "Check payment status" button still check at any time.
+  let pollTimer = null, pollStartedAt = null;
   function schedulePoll() {
     const waiting = paymentMode === 'live' && session.transactionId && session.status === 'pending';
-    if (!waiting) { clearTimeout(pollTimer); pollTimer = null; return; }
+    if (!waiting) { clearTimeout(pollTimer); pollTimer = null; pollStartedAt = null; return; }
     if (pollTimer) return;
+    pollStartedAt ??= Date.now();
+    const waited = Date.now() - pollStartedAt;
+    if (waited > 15 * 60000) return;
     pollTimer = setTimeout(async () => {
       pollTimer = null;
-      if (busy || !session.transactionId) { schedulePoll(); return; }
+      if (busy || !session.transactionId || globalThis.document?.hidden) { schedulePoll(); return; }
       const currentRevision = revision;
       try {
         const response = await service.getPaymentStatus(session.orderId, session.transactionId);
         if (revision === currentRevision && !busy) accept(response);
       } catch { /* Keep waiting; a failed status check is not a failed payment. */ }
       schedulePoll();
-    }, 4000);
+    }, waited < 2 * 60000 ? 4000 : 15000);
   }
   function invalidate() { revision++; session = {}; simulationStatus = 'idle'; busy = false; error = null; attemptKey = null; publish(); }
   let firstCartEvent = true;

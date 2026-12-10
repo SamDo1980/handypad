@@ -1,12 +1,21 @@
 import { hmacSha256Hex, timingSafeEqual } from "../hmac.js";
 import { PaymentError } from "../errors.js";
 
-const SANDBOX = {
-  endpoint: "https://sb-openapi.zalopay.vn/v2/create",
-  appId: "2553",
-  key1: "PcY4iZIKFCIdgZvA6ueMcMHHUbRLYjPL",
-  key2: "kLtgPl8HHhfvMuDHPwKfgfsY4Ydm9eIz"
-};
+const SANDBOX_ENDPOINT = "https://sb-openapi.zalopay.vn/v2/create";
+
+// All three come from ZaloPay's integration email. There is no built-in fallback: ZaloPay now refuses
+// its old public test keys, and a public callback key would let anyone forge a "paid" notification.
+// Trimmed because keys pasted from an email often carry a stray space or line break.
+function credentials(env) {
+  const names = ["ZALOPAY_APP_ID", "ZALOPAY_KEY1", "ZALOPAY_KEY2"];
+  const [appId, key1, key2] = names.map((name) => String(env[name] || "").trim());
+  const missing = names.filter((name) => !String(env[name] || "").trim());
+  if (missing.length) {
+    console.error(`ZaloPay thiếu cấu hình: ${missing.join(", ")}`);
+    throw new PaymentError(`ZaloPay chưa được cấu hình (thiếu ${missing.join(", ")})`, 503);
+  }
+  return { appId, key1, key2 };
+}
 
 function vietnamDatePrefix() {
   const d = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -21,9 +30,8 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
     currency: () => "VND",
 
     async createPayment({ env, order, siteUrl, returnUrl }) {
-      const appId = env.ZALOPAY_APP_ID || SANDBOX.appId;
-      const key1 = env.ZALOPAY_KEY1 || SANDBOX.key1;
-      const endpoint = env.ZALOPAY_ENDPOINT || SANDBOX.endpoint;
+      const { appId, key1 } = credentials(env);
+      const endpoint = env.ZALOPAY_ENDPOINT || SANDBOX_ENDPOINT;
 
       const appTransId = `${vietnamDatePrefix()}_${order.id}`;
       const appTime = Date.now();
@@ -56,7 +64,8 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
       const json = await res.json();
       if (json.return_code !== 1 || !json.order_url) {
         console.error("ZaloPay tạo đơn lỗi:", JSON.stringify(json));
-        throw new PaymentError("ZaloPay từ chối tạo giao dịch", 502);
+        // The code (e.g. -402 = wrong key / app id) is enough to diagnose from the browser.
+        throw new PaymentError(`ZaloPay từ chối tạo giao dịch (mã ${json.sub_return_code ?? json.return_code})`, 502);
       }
       return { providerTransId: appTransId, payUrl: json.order_url };
     },
@@ -64,7 +73,7 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
     async handleWebhook({ request, env, confirmPaid }) {
       try {
         const { data, mac } = await request.json();
-        const expected = await hmacSha256Hex(env.ZALOPAY_KEY2 || SANDBOX.key2, data);
+        const expected = await hmacSha256Hex(credentials(env).key2, data);
         if (!timingSafeEqual(expected, mac)) {
           return Response.json({ return_code: 2, return_message: "mac not matched" });
         }

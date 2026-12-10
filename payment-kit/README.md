@@ -229,8 +229,9 @@ wrangler pages secret put TEN_BIEN
 | `ODOO_API_KEY` | secret | API key của user đó (cần quyền Sales, Contacts, tạo sản phẩm) |
 | `GOOGLE_SHEETS_WEBHOOK_URL` | var | URL Web app của Apps Script. Bỏ trống = không ghi Sheet. |
 
-Nếu **không đặt** 3 biến ZaloPay, kit dùng app sandbox công khai của ZaloPay để
-test ngay được. Trước khi chạy thật phải đặt đủ cả 3 biến và `ZALOPAY_ENDPOINT`.
+Thiếu bất kỳ biến nào trong 3 biến ZaloPay thì không thanh toán ZaloPay được, kể cả sandbox: ZaloPay
+đã từ chối bộ key thử công khai cũ, nên phải dùng key trong email ZaloPay gửi. Chạy thật cần bộ key
+production và `ZALOPAY_ENDPOINT`.
 
 ### Bước 7 — Đăng ký với cổng thanh toán
 

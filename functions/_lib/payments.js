@@ -26,8 +26,10 @@ export const payments = createPaymentKit({
     if (!currency) throw new PaymentError("Phương thức không hỗ trợ");
     const quote = await quoteShipping(env, { items: body.items, shipping, currency });
     // No fee, no payment: the goods are never charged without their shipping.
+    if (!quote.available) console.error(`Từ chối đơn: chưa có phí ship (${quote.reason})`);
     if (!quote.available) throw new PaymentError("Chưa có phí vận chuyển cho đơn hàng này, chưa thể thanh toán", 409);
     const chosen = quote.options.find((option) => option.service === body.shippingService);
+    if (!chosen || Number(body.shippingFee) !== chosen.customerFee) console.error(`Từ chối đơn: phí ship không khớp, khách thấy ${body.shippingService} ${body.shippingFee}, hiện tại ${chosen?.customerFee ?? "không còn dịch vụ"} ${currency}`);
     if (!chosen || Number(body.shippingFee) !== chosen.customerFee) throw new PaymentError("Phí vận chuyển đã thay đổi, vui lòng chọn lại", 409);
     const shippingFee = chosen.customerFee;
     const merchandise = currency === "VND" ? subtotal : subtotalUsd;

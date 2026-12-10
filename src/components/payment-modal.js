@@ -17,7 +17,7 @@ export function createPaymentModal(checkout) {
     returnFailed = outcome === 'failed';
     checkout.checkStatus().then(() => update(checkout.getState()));
   });
-  checkout.subscribe(state => { if (!dialog.open) return; if (!state.canPay || state.order.payment.method !== method) close(); else update(state); });
+  checkout.subscribe(state => { if (!dialog.open) return; if ((!state.canPay && state.error !== 'shipping_changed') || state.order.payment.method !== method) close(); else update(state); });
   function open(trigger) {
     const state = checkout.getState(); if (!state.canPay) return;
     if (dialog.open) return;
@@ -170,7 +170,7 @@ export function createPaymentModal(checkout) {
       formError.textContent = current.error ? t(paymentErrorMessage(current.error)) : ''; formError.hidden = !current.error;
       status.textContent = current.busy ? t('Processing…') : p.status === 'confirmed' ? t('Payment confirmed') : method === 'bank_transfer' && pending ? t('Waiting for transfer confirmation') : pending && returnFailed ? t('Payment was not completed. You can try again.') : pending ? t('Waiting for payment confirmation') : '';
       action.textContent = t(current.busy ? 'Processing…' : method === 'zalopay' ? pending ? 'Reopen payment window' : 'Open payment window' : method === 'paypal' ? pending && !simulation ? 'Reopen payment window' : 'Continue to PayPal' : method === 'bank_transfer' ? 'View bank transfer details' : 'Pay');
-      action.disabled = current.busy || p.status === 'confirmed' || (method !== 'zalopay' && !(method === 'paypal' && !simulation) && pending);
+      action.disabled = current.busy || !current.canPay || p.status === 'confirmed' || (method !== 'zalopay' && !(method === 'paypal' && !simulation) && pending);
       for (const field of fields.values()) field.input.readOnly = current.busy || pending || p.status === 'confirmed';
       if (p.status === 'confirmed') action.hidden = true;
       newOrder.hidden = p.status !== 'confirmed';
