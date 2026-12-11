@@ -15,7 +15,7 @@ PAYPAL_ENV = "sandbox"
 PAYPAL_BRAND_NAME = "HANDYPAD"
 # TEMPORARY, for the ZaloPay review video: every ZaloPay payment takes only this many VND, whatever the order.
 # DELETE this line before selling.
-ZALOPAY_TEST_AMOUNT = "2000"
+ZALOPAY_TEST_AMOUNT = "500"
 # FedEx rates (shipping fee only). Secrets: FEDEX_API_KEY, FEDEX_SECRET_KEY, FEDEX_ACCOUNT_NUMBER.
 # "sandbox" or "live". Without the 3 secrets there is no shipping fee and Payment stays locked.
 FEDEX_ENV = "sandbox"
