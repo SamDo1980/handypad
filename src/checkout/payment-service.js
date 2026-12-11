@@ -59,10 +59,10 @@ export function createPaymentService({ apiBase = null, methods = {} } = {}, fetc
       return paymentResponse(known(orderId), 'pending');
     },
 
-    async getPaymentStatus(orderId) {
+    async getPaymentStatus(orderId, transactionId, options) {
       const order = known(orderId);
-      const row = await client.getOrderStatus(orderId);
-      return paymentResponse(order, row?.status === 'PAID' ? 'confirmed' : 'pending');
+      const row = await client.getOrderStatus(orderId, options);
+      return paymentResponse(order, row?.status === 'PAID' ? 'confirmed' : row?.status === 'FAILED' ? 'failed' : 'pending');
     },
   };
 }

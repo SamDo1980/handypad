@@ -12,10 +12,10 @@ export function createPaymentModal(checkout) {
   dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close(); } });
   dialog.addEventListener('close', () => { clear(); dialog.replaceChildren(); clearInterval(gatewayTimer); gatewayWindow = null; document.body.style.overflow = previousOverflow; if (opener?.isConnected && !opener.disabled) opener.focus(); });
   // The payment popup came back from the gateway (and closes itself): recheck the order right away.
-  onPaymentReturn(outcome => {
+  onPaymentReturn((outcome, reference) => {
     gatewayWindow?.close(); gatewayWindow = null; clearInterval(gatewayTimer);
     returnFailed = outcome === 'failed';
-    checkout.checkStatus().then(() => update(checkout.getState()));
+    checkout.checkStatus(returnFailed ? reference : null).then(() => update(checkout.getState()));
   });
   checkout.subscribe(state => { if (!dialog.open) return; if ((!state.canPay && state.error !== 'shipping_changed') || state.order.payment.method !== method) close(); else update(state); });
   function open(trigger) {
@@ -51,14 +51,18 @@ export function createPaymentModal(checkout) {
     }
     // Open the popup during the click so popup blockers allow it, then point it at the gateway.
     async function openGateway() {
-      const existing = secureURL(checkout.getState().checkoutURL);
-      returnFailed = false;
-      gatewayWindow = openPaymentPopup(existing ?? 'about:blank');
-      if (!existing) await checkout.startPayment();
-      const url = secureURL(checkout.getState().checkoutURL);
-      if (!url) { gatewayWindow?.close(); gatewayWindow = null; return; }
-      if (gatewayWindow) { gatewayWindow.opener = null; if (!existing) gatewayWindow.location.href = url; }
-      clearInterval(gatewayTimer); gatewayTimer = setInterval(() => { if (gatewayWindow?.closed) { clearInterval(gatewayTimer); gatewayWindow = null; checkout.checkStatus().then(() => update(checkout.getState())); } }, 500);
+      clearInterval(gatewayTimer); returnFailed = false;
+      gatewayWindow = openPaymentPopup('about:blank');
+      // Paying again: reuse the payment only if the gateway says it is still open. One that was cancelled
+      // or has expired turns 'failed' here, and startPayment() then creates a new order.
+      await checkout.checkStatus();
+      if (checkout.getState().order.payment.status !== 'confirmed' && !secureURL(checkout.getState().checkoutURL)) await checkout.startPayment();
+      const { checkoutURL, order } = checkout.getState(), url = secureURL(checkoutURL);
+      if (!url || order.payment.status === 'confirmed') { gatewayWindow?.close(); gatewayWindow = null; return; }
+      // No popup (blocked, or an in-app browser): pay in this tab; the gateway sends the customer back here.
+      if (!gatewayWindow) { location.assign(url); return; }
+      gatewayWindow.opener = null; gatewayWindow.location.href = url;
+      gatewayTimer = setInterval(() => { if (gatewayWindow?.closed) { clearInterval(gatewayTimer); gatewayWindow = null; checkout.checkStatus().then(() => update(checkout.getState())); } }, 500);
     }
     if (method === 'card' && simulation) {
       const brands = element('div', 'payment-card-logos');
@@ -174,7 +178,7 @@ export function createPaymentModal(checkout) {
       const shown = formatPrice(p.amountDueNow,current.order.currency), converted = p.charge.currency !== current.order.currency;
       dueLabel.textContent = t('Amount due now') + (converted ? ` (≈ ${shown})` : ''); dueValue.textContent = converted ? formatCharge(p.charge) : shown;
       formError.textContent = current.error ? t(paymentErrorMessage(current.error)) : ''; formError.hidden = !current.error;
-      status.textContent = current.busy ? t('Processing…') : p.status === 'confirmed' ? t('Payment confirmed') : method === 'bank_transfer' && pending ? t('Waiting for transfer confirmation') : pending && returnFailed ? t('Payment was not completed. You can try again.') : pending ? t('Waiting for payment confirmation') : '';
+      status.textContent = current.busy ? t('Processing…') : p.status === 'confirmed' ? t('Payment confirmed') : method === 'bank_transfer' && pending ? t('Waiting for transfer confirmation') : p.status === 'failed' ? t('This payment was cancelled or has expired. Open the payment window to start a new one.') : pending && returnFailed ? t('Payment was not completed. You can try again.') : pending ? t('Waiting for payment confirmation') : '';
       action.textContent = t(current.busy ? 'Processing…' : method === 'zalopay' ? pending ? 'Reopen payment window' : 'Open payment window' : method === 'paypal' ? pending && !simulation ? 'Reopen payment window' : 'Continue to PayPal' : method === 'bank_transfer' ? 'View bank transfer details' : 'Pay');
       action.disabled = current.busy || !current.canPay || p.status === 'confirmed' || (method !== 'zalopay' && !(method === 'paypal' && !simulation) && pending);
       for (const field of fields.values()) field.input.readOnly = current.busy || pending || p.status === 'confirmed';

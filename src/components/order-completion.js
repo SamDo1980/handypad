@@ -184,6 +184,8 @@ export function createOrderCompletion(checkout) {
   cta.addEventListener('click', () => modal.open(cta));
   const status = element('p', 'payment-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const hosted = element('a', 'button payment-hosted', t('Open secure checkout')); hosted.rel = 'noopener';
+  // Through the modal, which first checks that this payment is still open.
+  hosted.addEventListener('click', event => { event.preventDefault(); modal.open(hosted); });
   const check = element('button', 'button payment-check', t('Check payment status')); check.type = 'button'; check.addEventListener('click', () => checkout.checkStatus());
   const bank = element('div', 'bank-details');
   const referenceRow = element('div', 'transfer-reference');
@@ -240,7 +242,7 @@ export function createOrderCompletion(checkout) {
     cta.disabled = !state.canPay || busy;
     // Backend integration enables the method action; the current storefront only captures the choice.
     cta.hidden = !state.methodAvailability[p.method];
-    const statuses = { idle: '', pending: 'Waiting for payment confirmation', confirmed: 'Payment confirmed', failed: 'Payment failed', awaiting_confirmation: 'Waiting for transfer confirmation' };
+    const statuses = { idle: '', pending: 'Waiting for payment confirmation', confirmed: 'Payment confirmed', failed: 'Payment was not completed. You can try again.', awaiting_confirmation: 'Waiting for transfer confirmation' };
     status.textContent = state.error ? t(paymentErrorMessage(state.error)) : state.paymentMode === 'simulation' && state.simulationStatus !== 'idle' ? t(state.busy ? 'Processing…' : state.simulationStatus === 'awaiting_confirmation' ? 'Waiting for transfer confirmation' : 'Waiting for payment confirmation') : t(statuses[p.status]);
     status.dataset.status = p.status;
     const checkoutURL = secureURL(state.checkoutURL);

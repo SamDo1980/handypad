@@ -2,6 +2,12 @@ import { hmacSha256Hex, timingSafeEqual } from "../hmac.js";
 import { PaymentError } from "../errors.js";
 
 const SANDBOX_ENDPOINT = "https://sb-openapi.zalopay.vn/v2/create";
+const createEndpoint = (env) => env.ZALOPAY_ENDPOINT || SANDBOX_ENDPOINT;
+const queryEndpoint = (env) => createEndpoint(env).replace(/\/create$/, "/query");
+// How long the customer has to pay (ZaloPay's own default, sent explicitly because checkPayment relies on it).
+const EXPIRE_SECONDS = 15 * 60;
+// Query answers that say nothing about the payment itself: bad request, limits, maintenance, not started (-49).
+const INCONCLUSIVE = [-49, -92, -101, -401, -402, -429, -500, -999];
 
 // All three come from ZaloPay's integration email. There is no built-in fallback: ZaloPay now refuses
 // its old public test keys, and a public callback key would let anyone forge a "paid" notification.
@@ -31,8 +37,6 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
 
     async createPayment({ env, order, siteUrl, returnUrl }) {
       const { appId, key1 } = credentials(env);
-      const endpoint = env.ZALOPAY_ENDPOINT || SANDBOX_ENDPOINT;
-
       const appTransId = `${vietnamDatePrefix()}_${order.id}`;
       const appTime = Date.now();
       const appUser = "guest";
@@ -44,7 +48,7 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
       const macInput = [appId, appTransId, appUser, amount, appTime, embedData, item].join("|");
       const mac = await hmacSha256Hex(key1, macInput);
 
-      const res = await fetch(endpoint, {
+      const res = await fetch(createEndpoint(env), {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -56,6 +60,7 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
           embed_data: embedData,
           item,
           bank_code: "",
+          expire_duration_seconds: String(EXPIRE_SECONDS),
           // ZaloPay allows 256 characters; an order with many products is longer than that.
           description: (order.description || `Thanh toan don hang ${order.id}`).slice(0, 256),
           callback_url: `${siteUrl}${callbackRoute}`,
@@ -69,6 +74,30 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
         throw new PaymentError(`ZaloPay từ chối tạo giao dịch (mã ${json.sub_return_code ?? json.return_code})`, 502);
       }
       return { providerTransId: appTransId, payUrl: json.order_url };
+    },
+
+    // Ask ZaloPay what became of an order -> "paid" | "failed" | "pending". "failed" is final: cancelled,
+    // refused or expired, so its link is dead and the customer needs a new payment.
+    async checkPayment({ env, order, confirmPaid }) {
+      const { appId, key1 } = credentials(env);
+      const mac = await hmacSha256Hex(key1, [appId, order.provider_trans_id, key1].join("|"));
+      const res = await fetch(queryEndpoint(env), {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ app_id: String(appId), app_trans_id: order.provider_trans_id, mac }),
+        signal: AbortSignal.timeout(8000)
+      });
+      const json = await res.json();
+      const code = Number(json.return_code), subCode = Number(json.sub_return_code);
+      if (code === 1) return (await confirmPaid(order.id, { amount: json.amount, currency: "VND" })).ok ? "paid" : "pending";
+      if (code === 2 && !INCONCLUSIVE.includes(subCode)) return "failed";
+      if (code === 2 && subCode !== -49) {
+        console.error(`ZaloPay tra cứu đơn ${order.id} lỗi:`, JSON.stringify(json));
+        return "pending";
+      }
+      // Not paid yet: the link still works until it expires (one extra minute for clock differences).
+      const expired = Date.now() - Date.parse(order.created_at) > (EXPIRE_SECONDS + 60) * 1000;
+      return expired && !json.is_processing ? "failed" : "pending";
     },
 
     async handleWebhook({ request, env, confirmPaid }) {

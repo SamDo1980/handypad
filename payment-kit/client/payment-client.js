@@ -29,7 +29,8 @@ export function createPaymentClient({ apiBase = null, fetcher = globalThis.fetch
       if (!secureURL(result.payUrl)) throw new PaymentClientError('service_error');
       return result;
     },
-    getOrderStatus: orderId => request(`/order-status/${encodeURIComponent(orderId)}`)
+    // verify: also ask the gateway; status is then PENDING, PAID or FAILED (cancelled / expired).
+    getOrderStatus: (orderId, { verify = false } = {}) => request(`/order-status/${encodeURIComponent(orderId)}${verify ? '?verify=1' : ''}`)
   };
 }
 
@@ -44,7 +45,7 @@ export function openPaymentPopup(url = 'about:blank', { width = 520, height = 76
 export function onPaymentReturn(listener) {
   try {
     const channel = new BroadcastChannel('payment-kit');
-    channel.onmessage = event => { if (event.data?.type === 'payment-return') listener(event.data.outcome); };
+    channel.onmessage = event => { if (event.data?.type === 'payment-return') listener(event.data.outcome, event.data.reference ?? null); };
     return () => channel.close();
   } catch { return () => {}; }
 }

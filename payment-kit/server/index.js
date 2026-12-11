@@ -76,14 +76,25 @@ export function createPaymentKit({ providers, prepareOrder, nextOrderId, onPaid 
       }
     },
 
-    async orderStatus({ params, env }) {
-      const row = await env.DB.prepare(
-        `SELECT id, method, amount, currency, status, created_at, updated_at FROM orders WHERE id = ?`
-      )
-        .bind(params.id)
-        .first();
-      if (!row) return Response.json({ error: "Không tìm thấy đơn hàng" }, { status: 404 });
-      return Response.json(row);
+    // ?verify=1 also asks the gateway (where the provider supports it), for when the customer comes back or
+    // wants to pay again: it finds a payment whose callback never arrived, and answers FAILED for one that
+    // was cancelled or expired. FAILED is not stored: the database keeps PENDING until money arrives.
+    async orderStatus(context) {
+      const { params, env, request } = context;
+      const order = await getOrder(env.DB, params.id);
+      if (!order) return Response.json({ error: "Không tìm thấy đơn hàng" }, { status: 404 });
+      let { status } = order;
+      const provider = providers[order.method];
+      if (status === "PENDING" && order.provider_trans_id && provider?.checkPayment && new URL(request.url).searchParams.has("verify")) {
+        try {
+          const outcome = await provider.checkPayment({ ...providerContext(context), order });
+          status = { paid: "PAID", failed: "FAILED" }[outcome] ?? status;
+        } catch (err) {
+          console.error(`Tra cứu thanh toán lỗi (${order.id}):`, err);
+        }
+      }
+      const { id, method, amount, currency, created_at, updated_at } = order;
+      return Response.json({ id, method, amount, currency, status, created_at, updated_at });
     },
 
     webhook: (name) => providerHandler(name, "handleWebhook"),

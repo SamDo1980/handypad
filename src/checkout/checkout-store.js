@@ -144,6 +144,9 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
   function accept(response) {
     validatePaymentResponse(response, draft(), session.transactionId);
     error = null;
+    // Cancelled, refused or expired at the gateway: that order can never be paid any more. Forget it, so
+    // that paying again creates a new one (with the fee quoted now). Cart and contact details stay.
+    if (response.status === 'failed') { session = { status: 'failed' }; attemptKey = null; publish(); return; }
     const wasConfirmed = session.status === 'confirmed';
     session = { ...session, status: response.status, transactionId: response.transactionId,
       amountPaid: response.status === 'confirmed' ? response.amountPaid : null,
@@ -199,11 +202,14 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
         if (isCurrent()) accept(response);
       });
     },
-    checkStatus() {
+    // Asks the gateway too. cancelledReference: the gateway's reference when it sent the customer back unpaid
+    // (ZaloPay: "<yymmdd>_<orderId>"); such an order is over even if the gateway still lists it as open.
+    checkStatus(cancelledReference = null) {
       if (!session.transactionId || session.status === 'confirmed') return Promise.resolve();
       return run(async isCurrent => {
-        const response = await service.getPaymentStatus(session.orderId, session.transactionId);
-        if (isCurrent()) accept(response);
+        const response = await service.getPaymentStatus(session.orderId, session.transactionId, { verify: true });
+        const cancelled = response.status === 'pending' && cancelledReference?.endsWith(`_${session.orderId}`);
+        if (isCurrent()) accept(cancelled ? { ...response, status: 'failed' } : response);
       });
     },
     // A paid order is finished: empty the cart and drop its payment session (an emptied cart
