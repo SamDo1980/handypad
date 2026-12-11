@@ -9,6 +9,10 @@ const METHOD_CURRENCY = { zalopay: "VND", paypal: "USD" };
 
 const FEE_TOLERANCE = 0.02;
 
+// ZALOPAY_TEST_AMOUNT (wrangler.toml): while it is set, every ZaloPay payment takes only this many đồng, to
+// record or try a real payment. The page keeps showing the full price. Remove it before selling.
+const zalopayTestAmount = (env) => Math.max(0, Math.round(Number(env.ZALOPAY_TEST_AMOUNT) || 0));
+
 export const payments = createPaymentKit({
   providers: { zalopay: zalopayProvider(), paypal: paypalProvider() },
   returnPath: "/#order-payment",
@@ -47,11 +51,13 @@ export const payments = createPaymentKit({
     const note = items.map((i) => `${i.quantity}x ${i.name} (${i.variant})`).join("; ")
       + (chosen.service === "DOMESTIC_FLAT" ? `; Ship nội địa (phí cố định): ${chosen.customerFee} ${currency}`
         : `; Ship ${chosen.name}: ${chosen.fedexFee} ${currency} (công ty hỗ trợ ${chosen.subsidy}, khách trả ${chosen.customerFee})`);
+    const testAmount = body.method === "zalopay" ? zalopayTestAmount(env) : 0;
     return {
-      amounts: { [currency]: total },
+      amounts: { [currency]: testAmount || total },
+      ...(testAmount ? { quotedAmount: total } : {}),
       description: note,
       columns: {
-        payment_type: "full",
+        payment_type: testAmount ? "test" : "full",
         order_total_vnd: subtotal,
         customer_name: body.customerName || null,
         customer_email: body.customerEmail || null,

@@ -9,7 +9,7 @@ function parseItems(order) {
   }
 }
 
-export const handlePaymentSuccess = runAfterPaid([
+const forwardOrder = runAfterPaid([
   odooSaleOrderStep({
     toSaleOrder: (order) => ({
       reference: order.id,
@@ -56,3 +56,10 @@ export const handlePaymentSuccess = runAfterPaid([
     }),
   }),
 ]);
+
+// Payments made with ZALOPAY_TEST_AMOUNT are not sales: they stay out of Odoo (which also emails the customer)
+// and the Google Sheet.
+export const handlePaymentSuccess = async (env, order) => {
+  if (order.payment_type === "test") return;
+  await forwardOrder(env, order);
+};

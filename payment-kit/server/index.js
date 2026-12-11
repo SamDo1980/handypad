@@ -53,7 +53,8 @@ export function createPaymentKit({ providers, prepareOrder, nextOrderId, onPaid 
         const provider = providers[body?.method];
         if (!provider) throw new PaymentError("Phương thức không hỗ trợ");
 
-        const { amounts = {}, description = "", columns = {} } = await prepareOrder(body, env);
+        // quotedAmount: what the customer was shown, only when the amount charged differs from it on purpose.
+        const { amounts = {}, description = "", columns = {}, quotedAmount } = await prepareOrder(body, env);
         const currency = provider.currency(env);
         const amount = Number(amounts[currency]);
         if (!(amount > 0)) throw new PaymentError(`Đơn hàng không có giá ${currency} hợp lệ`);
@@ -68,7 +69,7 @@ export function createPaymentKit({ providers, prepareOrder, nextOrderId, onPaid 
         if (!payment?.payUrl) throw new PaymentError("Cổng thanh toán không trả về liên kết thanh toán", 502);
         if (payment.providerTransId) await setProviderTransId(env.DB, id, payment.providerTransId);
 
-        return Response.json({ orderId: id, method: body.method, amount, currency, type: "redirect", payUrl: payment.payUrl });
+        return Response.json({ orderId: id, method: body.method, amount, quotedAmount, currency, type: "redirect", payUrl: payment.payUrl });
       } catch (err) {
         if (err instanceof PaymentError) return Response.json({ error: err.message }, { status: err.status });
         console.error(err);
