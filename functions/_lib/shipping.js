@@ -5,6 +5,7 @@
 import { products, SIZES, SHIPPING } from "../../src/data/products.js";
 import { fedexConfigured, fedexRates } from "./fedex.js";
 import { vndPerUsd } from "./fx.js";
+import { rememberRates } from "./rate-cache.js";
 
 const PACKAGING = Object.fromEntries(SIZES.map((size) => [size.id, size.package]));
 
@@ -67,7 +68,7 @@ export async function quoteShipping(env, { items, shipping, currency }) {
 
   let rates;
   try {
-    rates = await fedexRates(env, {
+    const request = {
       origin: SHIPPING.origin,
       recipient: { countryCode, city: String(shipping.city || "").slice(0, 35), postalCode: String(shipping.postalCode || "").trim().slice(0, 10) },
       packages,
@@ -75,7 +76,9 @@ export async function quoteShipping(env, { items, shipping, currency }) {
       // Always USD: asking for VND returns no usable prices. feeIn() still takes a VND price when the
       // account is billed in VND, and otherwise converts at the live rate.
       preferredCurrency: "USD",
-    });
+    };
+    // FedEx's answer is reused for 24 hours for the same parcels, destination and FedEx account.
+    rates = await rememberRates(env, { ...request, fedexEnv: env.FEDEX_ENV, account: env.FEDEX_ACCOUNT_NUMBER }, () => fedexRates(env, request));
   } catch (err) {
     console.error(err);
     // A missing / wrong postal code is the usual reason; let the customer fix it.

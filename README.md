@@ -62,6 +62,8 @@ FedEx again and refuses (409) if the fee no longer matches what the customer saw
 - No fee, no payment: without the 3 secrets, when FedEx fails or has no service for the address,
   the Payment step stays locked and `create-order` refuses (409). Delivery within Vietnam is
   not rated by FedEx: it costs a fixed `SHIPPING.domesticFeeVnd` per order (`src/data/products.js`).
+- FedEx answers are reused for 24 hours (same parcels, address and account) from the D1 table
+  `shipping_rate_cache`, created automatically (`functions/_lib/rate-cache.js`). Failures are not stored.
 - Local testing: `FEDEX_API_BASE` in `.dev.vars` points the API at a mock server.
 
 ## Before every deploy
