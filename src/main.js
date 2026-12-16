@@ -14,6 +14,7 @@ import { createFooter } from './components/footer.js';
 import { language, t } from './lib/locale.js';
 import { element } from './lib/dom.js';
 import { scrollToElement } from './lib/scroll.js';
+import { startOrderSession, sessionStorageFor } from './lib/order-session.js';
 
 const feedback = document.querySelector('#cart-feedback');
 let toastTimer;
@@ -45,12 +46,23 @@ function announce(message) {
 
 function start() {
   const catalogue = createCatalogue(products);
+  // Expired choices are cleared before the stores read them (src/lib/order-session.js).
+  startOrderSession();
   let storage;
-  try { storage = window.localStorage; } catch { /* Session-only cart remains usable. */ }
+  try { storage = sessionStorageFor(window.localStorage); } catch { /* Session-only cart remains usable. */ }
   const cart = createCartStore(catalogue, storage, language);
   const checkout = createCheckoutStore({ cart, storage, currency: language === 'vi' ? 'VND' : 'USD', config: checkoutConfig,
     service: createPaymentService(checkoutConfig),
     onEvent: (type, order) => window.dispatchEvent(new CustomEvent(`handypad:${type}`, { detail: order })),
+  });
+  // Google Tag Manager: a paid order is pushed as a GA4 "purchase" event (for conversion tags).
+  window.addEventListener('handypad:payment-confirmed', ({ detail: order }) => {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ ecommerce: null });
+    window.dataLayer.push({ event: 'purchase', ecommerce: {
+      transaction_id: order.orderId, currency: order.currency, value: order.payment.amountPaid ?? order.payment.amountDueNow,
+      items: order.items.map(item => ({ item_id: item.sku, item_name: item.displayName, price: item.unitPrice, quantity: item.quantity })),
+    } });
   });
   document.querySelector('.skip-link').textContent = t('Skip to order');
   document.querySelector('#site-header').replaceWith(createHeader());

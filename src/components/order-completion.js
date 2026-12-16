@@ -6,9 +6,9 @@ import { methodOffered } from '../checkout/order-draft.js';
 import { createCountrySelect } from './country-select.js';
 import { createListSelect } from './list-select.js';
 import { subdivisionsFor } from '../checkout/subdivisions.js';
+import { endOrderSession, restartOrderSession } from '../lib/order-session.js';
 import { createPaymentModal } from './payment-modal.js';
 import { paymentErrorMessage } from '../checkout/card-validation.js';
-import { scrollToElement } from '../lib/scroll.js';
 
 export function createPaymentSummary(order, compact = false) {
   const list = element('dl', compact ? 'payment-summary summary-payment' : 'payment-summary');
@@ -196,6 +196,7 @@ export function createOrderCompletion(checkout) {
   submitReference.addEventListener('click', () => checkout.submitReference(reference.value));
   referenceRow.append(referenceLabel, reference, submitReference);
   const confirmation = element('div', 'payment-confirmation'); confirmation.setAttribute('role', 'status');
+  const restartNote = element('p', 'payment-restart-note');
   payment.content.append(cta, status, hosted, bank, referenceRow, check, confirmation);
 
   function setState(step, unlocked, complete) {
@@ -272,9 +273,25 @@ export function createOrderCompletion(checkout) {
         const row = element('div'); row.append(element('dt', '', t(label)), element('dd', '', value)); details.append(row);
       }
       const newOrder = element('button', 'button button-primary payment-new-order', t('Start a new order')); newOrder.type = 'button';
-      newOrder.addEventListener('click', () => { checkout.startNewOrder(); scrollToElement(document.getElementById('configure-order')); });
-      confirmation.append(details, ...(order.shipping.feeStatus === 'quoted' ? [] : [element('p', '', t('Shipping fee will be confirmed separately'))]), newOrder);
+      newOrder.addEventListener('click', restartOrderSession);
+      confirmation.append(details, ...(order.shipping.feeStatus === 'quoted' ? [] : [element('p', '', t('Shipping fee will be confirmed separately'))]), restartNote, newOrder);
+      scheduleRestart();
     }
+  }
+  // A paid order ends the session: the choices are forgotten at once, and after a short pause (to read the
+  // confirmation) the page reloads for a new order.
+  const RESTART_DELAY_S = 15;
+  let restartTimer = null;
+  function scheduleRestart() {
+    if (restartTimer) return;
+    endOrderSession();
+    const restartAt = Date.now() + RESTART_DELAY_S * 1000;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((restartAt - Date.now()) / 1000));
+      restartNote.textContent = t('A new order will start in {s} seconds.').replace('{s}', seconds);
+      if (!seconds) { clearInterval(restartTimer); restartOrderSession(); }
+    };
+    tick(); restartTimer = setInterval(tick, 1000);
   }
   checkout.subscribe(render);
   return { element: root, setStartNumber(number) { shipping.counter.textContent = String(number); payment.counter.textContent = String(number + 1); } };

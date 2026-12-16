@@ -5,8 +5,14 @@
 /src/assets/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
 
+/assets/policies/*
+  Content-Disposition: attachment
+
 /assets/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/assets/policies/*
+  Content-Disposition: attachment
 
 /src/styles/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400

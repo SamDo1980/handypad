@@ -214,10 +214,6 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
     },
     // A paid order is finished: empty the cart and drop its payment session (an emptied cart
     // already resets it via cart.subscribe). Contact & shipping details stay for the next order.
-    startNewOrder() {
-      if (session.status !== 'confirmed' || busy) return;
-      if (!cart.clear()) invalidate();
-    },
     submitReference(reference) {
       if (!session.transactionId || fields.method !== 'bank_transfer' || !reference.trim() || session.status === 'confirmed') return Promise.resolve();
       return run(async isCurrent => {
