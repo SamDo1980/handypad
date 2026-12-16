@@ -92,14 +92,17 @@ export function createFooter() {
   );
   contact.append(heading, links);
 
-  inner.append(company, contact);
+  // Middle: POLICIES heading over the four policies, as downloads.
+  const policies = element('nav', 'footer-policies');
+  policies.setAttribute('aria-labelledby', 'footer-policies-title');
+  const policiesHeading = element('h2', 'footer-title', t('Policies'));
+  policiesHeading.id = 'footer-policies-title';
+  const policyLinks = element('div', 'footer-policy-links');
+  policyLinks.append(...POLICIES.map(policyLink));
+  policies.append(policiesHeading, policyLinks);
 
-  // Bottom row: the policies, as downloads.
-  const policies = element('nav', 'container footer-policies');
-  policies.setAttribute('aria-label', t('Policies'));
-  policies.append(...POLICIES.map(policyLink));
-
-  band.append(inner, policies);
+  inner.append(company, policies, contact);
+  band.append(inner);
   footer.append(band);
   return footer;
 }

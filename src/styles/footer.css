@@ -32,13 +32,26 @@ a.footer-link:focus-visible { outline: 2px solid #fff; outline-offset: 4px; bord
 .footer-link-icon svg { width: 100%; height: 100%; }
 img.footer-link-icon { border-radius: 5px; }
 
-/* Policies: one row of download links under the company and contact blocks. */
-.footer-policies { display: flex; flex-wrap: wrap; gap: 12px 32px; padding-block: 18px 22px; border-top: 1px solid rgb(255 255 255 / 14%); }
-a.footer-policy-link {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0;
-  color: rgb(255 255 255 / 85%); font-size: 15px; line-height: 1.4; font-weight: 500; text-decoration: none;
+/* Policies block: between the company and the contact links, the four downloads stacked. */
+.footer-policies { flex: none; }
+/* Desktop: three columns, the contact links at the right edge. From 1280 the policies sit exactly in the
+   middle; below that they follow the company block and the contact links use one column, so nothing overlaps. */
+@media (min-width: 1024px) {
+  .footer-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 48px; }
+  .footer-contact { justify-self: end; }
 }
-a.footer-policy-link .footer-link-icon { width: 18px; height: 18px; }
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .footer-links { grid-template-columns: max-content; gap: 14px; }
+}
+@media (min-width: 1280px) {
+  .footer-inner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+}
+.footer-policy-links { display: grid; gap: 12px; }
+a.footer-policy-link {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 0; padding: 0;
+  color: #fff; font-size: 16px; line-height: 1.4; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+a.footer-policy-link .footer-link-icon { width: 20px; height: 20px; }
 a.footer-policy-link:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 a.footer-policy-link:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 2px; }
 
@@ -53,8 +66,9 @@ a.footer-policy-link:focus-visible { outline: 2px solid #fff; outline-offset: 4p
   .footer-company { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 32px; align-items: center; }
   .footer-company-name, .footer-company-tax { grid-column: 1; }
   .footer-badge { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
-  .footer-contact { padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 14%); }
+  .footer-contact, .footer-policies { padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 14%); }
   .footer-links { grid-template-columns: repeat(3, max-content); justify-content: space-between; }
+  .footer-policy-links { grid-template-columns: repeat(2, max-content); column-gap: 48px; }
 }
 /* Phone (< 768): badge back under the tax code; links in two columns. */
 @media (max-width: 767.98px) {
@@ -62,13 +76,13 @@ a.footer-policy-link:focus-visible { outline: 2px solid #fff; outline-offset: 4p
   .footer-company { display: block; }
   .footer-badge { margin-top: 14px; }
   .footer-company-name { font-size: 18px; }
-  .footer-contact { padding-top: 14px; }
+  .footer-contact, .footer-policies { padding-top: 14px; }
   .footer-links { grid-template-columns: repeat(2, max-content); justify-content: start; gap: 14px 24px; }
   a.footer-link { min-height: 32px; } /* comfortable tap target */
 }
 @media (max-width: 767.98px) {
-  .footer-policies { display: grid; gap: 10px; padding-block: 14px 20px; }
-  a.footer-policy-link { min-height: 32px; }
+  .footer-policy-links { grid-template-columns: 1fr; gap: 6px; }
+  a.footer-policy-link { min-height: 32px; white-space: normal; }
 }
 @media (max-width: 429.98px) {
   .footer-links { grid-template-columns: 1fr; } /* one link per row on narrow phones */
