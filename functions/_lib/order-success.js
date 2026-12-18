@@ -38,7 +38,7 @@ const forwardOrder = runAfterPaid([
     paymentJournal: (order, env) => env[`ODOO_PAYMENT_JOURNAL_${String(order.method).toUpperCase()}`] || env.ODOO_PAYMENT_JOURNAL || null,
     toSaleOrder: async (order, env) => ({
       reference: order.id,
-      paymentMemo: [order.id, order.method === "paypal" ? "PayPal" : "ZaloPay", order.provider_trans_id].filter(Boolean).join(" "),
+      paymentMemo: [order.id, order.method === "paypal" ? "PayPal" : "Zalopay", order.provider_trans_id].filter(Boolean).join(" "),
       origin: `Website HANDYPAD ${order.id}`,
       note: [
         order.vat_invoice ? `Yêu cầu xuất hoá đơn VAT — Công ty: ${order.company_name || ""} — MST: ${order.tax_code || ""}` : "",

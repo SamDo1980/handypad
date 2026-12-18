@@ -11,7 +11,7 @@ const OPTIONAL_SHIPPING_FIELDS = ['countryCode', 'postalCode'];
 // `amountOption: 'full'` so the payment service receives the same order shape as before.
 export const AMOUNT_OPTION = 'full';
 export const PAYMENT_METHODS = ['card', 'paypal', 'zalopay', 'bank_transfer'];
-// PayPal cannot charge in VND, so it is offered on the USD (English) page only. ZaloPay is offered on both:
+// PayPal cannot charge in VND, so it is offered on the USD (English) page only. Zalopay is offered on both:
 // its gateway also takes international cards, but always charges VND (see payment.charge below).
 const METHOD_CURRENCIES = { paypal: ['USD'] };
 // Keep in step with METHOD_CURRENCY in functions/_lib/payments.js.
@@ -73,7 +73,7 @@ export function buildOrderDraft(items, fields, currency, session = {}, shippingO
   const merchandiseSubtotal = orderItems.reduce((sum, item) => sum + Math.round(item.lineSubtotal * factor), 0) / factor;
   const shippingFee = shippingOption ? shippingOption.customerFee : 0;
   const amountDueNow = (Math.round(merchandiseSubtotal * factor) + Math.round(shippingFee * factor)) / factor;
-  // What the gateway really takes. Same as shown, except ZaloPay on the USD page: the VND prices + VND fee.
+  // What the gateway really takes. Same as shown, except Zalopay on the USD page: the VND prices + VND fee.
   const chargeCurrency = CHARGE_CURRENCY[fields.method] ?? currency;
   const chargeFee = chargeCurrency === currency ? shippingFee : shippingOption?.customerFeeVnd ?? 0;
   const charge = { currency: chargeCurrency, shippingFee: chargeFee, amount: chargeCurrency === currency ? amountDueNow

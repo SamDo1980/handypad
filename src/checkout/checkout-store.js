@@ -203,7 +203,7 @@ export function createCheckoutStore({ cart, storage, currency = 'USD', config = 
       });
     },
     // Asks the gateway too. cancelledReference: the gateway's reference when it sent the customer back unpaid
-    // (ZaloPay: "<yymmdd>_<orderId>"); such an order is over even if the gateway still lists it as open.
+    // (Zalopay: "<yymmdd>_<orderId>"); such an order is over even if the gateway still lists it as open.
     checkStatus(cancelledReference = null) {
       if (!session.transactionId || session.status === 'confirmed') return Promise.resolve();
       return run(async isCurrent => {

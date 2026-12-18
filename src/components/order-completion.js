@@ -151,7 +151,7 @@ export function createOrderCompletion(checkout) {
   const METHODS = [
     { value: 'card', label: 'Card (Visa, Mastercard)', logo: 'card.png' },
     { value: 'paypal', label: 'PayPal', logo: 'paypal.png' },
-    { value: 'zalopay', label: 'ZaloPay', logo: 'zalopay.png' },
+    { value: 'zalopay', label: 'Zalopay', logo: 'zalopay-v2.png' },
     { value: 'bank_transfer', label: 'Bank Transfer', logo: 'vietqr.png' },
   ];
   function choices(title, options, onSelect) {
@@ -235,7 +235,7 @@ export function createOrderCompletion(checkout) {
       button.disabled = !state.methodAvailability[value];
       button.setAttribute('aria-pressed', String(!button.disabled && value === p.method));
       const availability = button.querySelector('.method-availability');
-      const note = value === 'zalopay' && order.currency !== 'VND' ? 'International cards and ZaloPay app · charged in VND' : '';
+      const note = value === 'zalopay' && order.currency !== 'VND' ? 'International cards and Zalopay app · charged in VND' : '';
       availability.textContent = button.disabled ? t('Currently unavailable') : note;
       availability.hidden = !availability.textContent;
     }

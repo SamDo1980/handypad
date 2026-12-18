@@ -17,8 +17,8 @@ function credentials(env) {
   const [appId, key1, key2] = names.map((name) => String(env[name] || "").trim());
   const missing = names.filter((name) => !String(env[name] || "").trim());
   if (missing.length) {
-    console.error(`ZaloPay thiếu cấu hình: ${missing.join(", ")}`);
-    throw new PaymentError(`ZaloPay chưa được cấu hình (thiếu ${missing.join(", ")})`, 503);
+    console.error(`Zalopay thiếu cấu hình: ${missing.join(", ")}`);
+    throw new PaymentError(`Zalopay chưa được cấu hình (thiếu ${missing.join(", ")})`, 503);
   }
   return { appId, key1, key2 };
 }
@@ -31,7 +31,12 @@ function vietnamDatePrefix() {
   return `${yy}${mm}${dd}`;
 }
 
-export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {}) {
+// What the customer sees in their Zalopay transaction history. Zalopay's review asks for exactly
+// "<merchant name> - Thanh toán đơn hàng #<order id>", nothing else (no product list).
+const defaultDescription = (order, env) =>
+  `${String(env.ZALOPAY_MERCHANT_NAME || "").trim() || "Merchant"} - Thanh toán đơn hàng #${order.id}`;
+
+export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay", description = defaultDescription } = {}) {
   return {
     currency: () => "VND",
 
@@ -62,16 +67,19 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
           bank_code: "",
           expire_duration_seconds: String(EXPIRE_SECONDS),
           // ZaloPay allows 256 characters; an order with many products is longer than that.
-          description: (order.description || `Thanh toan don hang ${order.id}`).slice(0, 256),
+          description: description(order, env).slice(0, 256),
           callback_url: `${siteUrl}${callbackRoute}`,
           mac
         })
       });
       const json = await res.json();
       if (json.return_code !== 1 || !json.order_url) {
-        console.error("ZaloPay tạo đơn lỗi:", JSON.stringify(json));
+        // What was used, without the keys themselves: the endpoint tells sandbox from production, and a
+        // key of the wrong length points to a copy / paste mistake.
+        console.error("Zalopay tạo đơn lỗi:", JSON.stringify(json),
+          `endpoint=${createEndpoint(env)} app_id=${appId} key1_length=${key1.length}`);
         // The code (e.g. -402 = wrong key / app id) is enough to diagnose from the browser.
-        throw new PaymentError(`ZaloPay từ chối tạo giao dịch (mã ${json.sub_return_code ?? json.return_code})`, 502);
+        throw new PaymentError(`Zalopay từ chối tạo giao dịch (mã ${json.sub_return_code ?? json.return_code})`, 502);
       }
       return { providerTransId: appTransId, payUrl: json.order_url };
     },
@@ -92,7 +100,7 @@ export function zalopayProvider({ callbackRoute = "/api/webhook/zalopay" } = {})
       if (code === 1) return (await confirmPaid(order.id, { amount: json.amount, currency: "VND" })).ok ? "paid" : "pending";
       if (code === 2 && !INCONCLUSIVE.includes(subCode)) return "failed";
       if (code === 2 && subCode !== -49) {
-        console.error(`ZaloPay tra cứu đơn ${order.id} lỗi:`, JSON.stringify(json));
+        console.error(`Zalopay tra cứu đơn ${order.id} lỗi:`, JSON.stringify(json));
         return "pending";
       }
       // Not paid yet: the link still works until it expires (one extra minute for clock differences).

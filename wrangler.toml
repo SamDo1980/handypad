@@ -16,6 +16,8 @@ PAYPAL_BRAND_NAME = "HANDYPAD"
 # TEMPORARY, for the ZaloPay review video: every ZaloPay payment takes only this many VND, whatever the order.
 # DELETE this line before selling.
 ZALOPAY_TEST_AMOUNT = "500"
+# Shown in the customer's Zalopay history as "<name> - Thanh toán đơn hàng #<order id>".
+ZALOPAY_MERCHANT_NAME = "Handyman"
 # FedEx rates (shipping fee only). Secrets: FEDEX_API_KEY, FEDEX_SECRET_KEY, FEDEX_ACCOUNT_NUMBER.
 # "sandbox" or "live". Without the 3 secrets there is no shipping fee and Payment stays locked.
 FEDEX_ENV = "sandbox"
